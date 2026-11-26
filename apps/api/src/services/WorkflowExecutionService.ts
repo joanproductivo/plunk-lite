@@ -26,6 +26,8 @@ import {
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import signale from 'signale';
+import {Agent, fetch} from 'undici';
+import type {RequestInit, Response} from 'undici';
 
 import {prisma} from '../database/prisma.js';
 import {errorMessage} from '../database/redis.js';
@@ -66,6 +68,12 @@ const DATE_OPERATORS = ['equals', 'notEquals', 'greaterThan', 'greaterThanOrEqua
 // A step's error is rethrown through the catch of every step before it in the same run, which
 // had completed; the step it came from has handled it, so those pass it up untouched.
 const handledFailures = new WeakSet<object>();
+
+class BlockedAddressError extends Error {
+  constructor(address: string) {
+    super(`Webhook URL resolves to a private/internal IP address: ${address}`);
+  }
+}
 
 /** Plunk Lite: rolls back the claim of a wait whose run no longer waits, or of a retry whose run moved on */
 class WaitNotClaimed extends Error {}
@@ -1292,8 +1300,45 @@ export class WorkflowExecutionService {
   }
 
   /**
-   * SSRF-safe fetch. Resolves the hostname, validates the IP is not internal,
-   * and manually follows redirects re-validating each hop.
+   * Every webhook connection resolves its hostname through this lookup, so the
+   * address that passes the private-IP check is the address the socket connects
+   * to. Validating with a separate lookup before fetch() let a DNS server answer
+   * public to the check and internal to the connection (DNS rebinding).
+   * All addresses are checked, so a name with one public and one internal
+   * record is rejected rather than relying on which one gets tried first.
+   */
+  private static readonly webhookAgent = new Agent({
+    connect: {
+      lookup(hostname, options, callback) {
+        dns
+          .lookup(hostname, {all: true})
+          .then(addresses => {
+            if (addresses.length === 0) {
+              // Plunk Lite: with its code, toDeliveryError tells it as the DNS failure it is
+              throw Object.assign(new Error(`Webhook URL hostname did not resolve: ${hostname}`), {
+                code: 'ENOTFOUND',
+              });
+            }
+            const blocked = addresses.find(a => WorkflowExecutionService.isPrivateIp(a.address));
+            if (blocked) {
+              throw new BlockedAddressError(blocked.address);
+            }
+            return addresses;
+          })
+          .then(
+            addresses =>
+              options.all
+                ? callback(null, addresses)
+                : callback(null, addresses[0]!.address, addresses[0]!.family),
+            (err: Error) => callback(err, ''),
+          );
+      },
+    },
+  });
+
+  /**
+   * SSRF-safe fetch. Connects only to non-internal addresses (see webhookAgent)
+   * and manually follows redirects so each hop goes through the same check.
    */
   private static async safeFetch(url: string, options: RequestInit): Promise<Response> {
     const MAX_REDIRECTS = 5;
@@ -1331,26 +1376,25 @@ export class WorkflowExecutionService {
         throw new Error('Webhook URL with a host name longer than DNS allows');
       }
 
-      // An IP literal needs no resolution — validate it directly
-      let address: string;
-      try {
-        address = net.isIP(hostname) ? hostname : (await dns.lookup(hostname)).address;
-      } catch (error) {
-        throw toDeliveryError(error, hostname);
-      }
-
-      if (WorkflowExecutionService.isPrivateIp(address)) {
-        throw new Error(`Webhook URL resolves to a private/internal IP address: ${address}`);
+      // IP literals never reach the agent's lookup, so they are checked here
+      if (net.isIP(hostname) && WorkflowExecutionService.isPrivateIp(hostname)) {
+        throw new BlockedAddressError(hostname);
       }
 
       let response: Response;
       try {
         response = await fetch(currentUrl, {
           ...options,
+          dispatcher: WorkflowExecutionService.webhookAgent,
           redirect: 'manual',
           signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
         });
       } catch (error) {
+        // fetch wraps connection errors as "fetch failed"; surface the real reason
+        if (error instanceof TypeError && error.cause instanceof BlockedAddressError) {
+          throw error.cause;
+        }
+        // Plunk Lite: any other failure, DNS included (the agent's lookup), by host only
         throw toDeliveryError(error, hostname);
       }
 

@@ -1,5 +1,3 @@
-import dns from 'node:dns/promises';
-
 import {StepExecutionStatus, WorkflowExecutionStatus, WorkflowStepType} from '@plunk/db';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -7,7 +5,11 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
 import {QueueService} from '../QueueService';
 import {WorkflowExecutionService} from '../WorkflowExecutionService';
 
-vi.mock('node:dns/promises', () => ({default: {lookup: vi.fn(async () => ({address: '1.2.3.4', family: 4}))}}));
+// Webhooks go through undici's fetch; route it to the global fetch these tests replace
+vi.mock('undici', async importOriginal => ({
+  ...(await importOriginal<typeof import('undici')>()),
+  fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args),
+}));
 
 vi.mock('../QueueService', () => ({
   QueueService: {
@@ -94,7 +96,6 @@ describe('WorkflowExecutionService - the URL a webhook step requests', () => {
 
       expectFailed(await run(url, 'a'.repeat(32_000)), TOO_LONG);
 
-      expect(dns.lookup).not.toHaveBeenCalled();
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -114,18 +115,18 @@ describe('WorkflowExecutionService - the URL a webhook step requests', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('resolves a host name of 254 characters, and not one more', async () => {
+    it('requests a host name of 254 characters, and not one more', async () => {
       const longest = await run('https://{{event.d}}/', 'a'.repeat(254));
       expect(longest.row.status).toBe(StepExecutionStatus.COMPLETED);
-      expect(dns.lookup).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
 
       expectFailed(await run('https://{{event.d}}/', 'a'.repeat(255)), HOST_TOO_LONG);
-      expect(dns.lookup).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('counts a host name as punycode leaves it', async () => {
       expectFailed(await run('https://{{event.d}}com/', '漢.'.repeat(100)), HOST_TOO_LONG);
-      expect(dns.lookup).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 
@@ -141,7 +142,7 @@ describe('WorkflowExecutionService - the URL a webhook step requests', () => {
       fetchMock.mockImplementationOnce(redirectTo(`https://${'a'.repeat(300)}.example.com/`));
 
       expectFailed(await run('https://club.example.com/in'), HOST_TOO_LONG);
-      expect(dns.lookup).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('names 32 characters of a scheme that is not allowed', async () => {
