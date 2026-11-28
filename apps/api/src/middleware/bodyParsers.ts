@@ -45,8 +45,10 @@ function capLargeSends(req: Request, res: Response, next: NextFunction): void {
  * zod 3 checks every item of a list and keeps an issue for each one that fails, with its whole path
  * (GHSA-mrhx-c7xc-m3w5), and some lists and maps have no length to check first: 2 MB of failing
  * values, or 75 KB of them nested 500 levels deep, cost the api hundreds of MB. Parsing itself runs
- * before any route checks who is asking. The most sent in earnest is a contact's `data`, at most
- * 64 KB, which can hold about 44,000 values; 15 nested filter conditions are 48 levels.
+ * before any route checks who is asking. The most sent in earnest is a contact's `data`, which the
+ * dashboard sends whole on saving it: it can only grow to 64 KB, about 44,000 values, but one stored
+ * larger before that cap is kept as it is, and past 50,000 values the dashboard could no longer save
+ * it. 15 nested filter conditions are 48 levels.
  */
 const MAX_JSON_VALUES = 50_000;
 const MAX_JSON_DEPTH = 64;

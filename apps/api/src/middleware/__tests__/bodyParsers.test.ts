@@ -233,18 +233,20 @@ describe('useJsonBodyParsers', () => {
       const app = express();
       app.use('/webhooks/incoming/stripe', raw({type: 'application/json'}));
       useJsonBodyParsers(app);
-      app.post(/.*/, (_req: Request, res: Response) => {
-        res.json({});
+      app.post(/.*/, (req: Request, res: Response) => {
+        res.json({raw: Buffer.isBuffer(req.body)});
       });
 
+      // More values than the JSON parsers take, and still under raw()'s own limit of 100 KB
       const stripe = await request(app)
         .post('/webhooks/incoming/stripe')
         .set('Content-Type', 'application/json')
-        .send(JSON.stringify({list: zeros(30_000)}));
+        .send(JSON.stringify({list: zeros(50_001)}));
       const empty = await request(app).post('/auth/logout');
       const form = await request(app).post('/contacts/import').field('note', 'x');
 
       expect([stripe.status, empty.status, form.status]).toEqual([200, 200, 200]);
+      expect(stripe.body).toEqual({raw: true});
     });
   });
 });
