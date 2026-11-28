@@ -9,7 +9,8 @@ export interface AddSegmentMembersResult {
 
 /**
  * Add emails to a static segment, in as many requests as the endpoint's per-call limit needs. With
- * `createMissing`, the addresses without a contact get one, unsubscribed (Plunk Lite).
+ * `createMissing`, the addresses without a contact get one, unsubscribed, if they have an address's
+ * shape; the others come back in `notFound` (Plunk Lite).
  */
 export async function addSegmentMembers(
   segmentId: string,
