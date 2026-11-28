@@ -8,6 +8,15 @@ import {EmailVerificationService} from '../EmailVerificationService';
 /** A DNS error as Node's resolver raises it */
 const dnsError = (code: string) => Object.assign(new Error(`queryMx ${code}`), {code});
 
+/** A domain of `length` characters, each of its labels at most 63 long as DNS allows */
+const longDomain = (length: number) => {
+  let name = 'com';
+  while (name.length < length) {
+    name = `${'a'.repeat(Math.min(63, length - name.length - 1))}.${name}`;
+  }
+  return name;
+};
+
 /** The service's private caches, reset between tests */
 const caches = EmailVerificationService as unknown as {
   disposableDomainsSet: Set<string> | null;
@@ -89,8 +98,8 @@ describe('EmailVerificationService.verifySignup', () => {
   it('suggests a correction only towards a large provider', async () => {
     resolveMx.mockRejectedValue(dnsError('ENODATA'));
 
-    // The spell checker would say mail.es
-    expect(await EmailVerificationService.verifySignup('ana@gmail.es')).toEqual({
+    // The spell checker would say outlook.ca
+    expect(await EmailVerificationService.verifySignup('ana@outlook.cat')).toEqual({
       valid: false,
       reasons: ['Domain cannot receive email (no MX or address records)'],
     });
@@ -169,6 +178,38 @@ describe('EmailVerificationService.verifySignup', () => {
     ).mockRejectedValue(new Error('boom'));
 
     expect((await EmailVerificationService.verifySignup('ana@shop.org')).valid).toBe(true);
+  });
+
+  // POST /contacts does not check the address's shape before this. The spell checker before 1.13.0
+  // built a regular expression from the address's top-level domain: this one held the api's event
+  // loop for 8 seconds, and each extra character made it longer
+  it('checks an address whose domain reads as a regular expression at once', async () => {
+    const start = performance.now();
+
+    await EmailVerificationService.verifySignup(`x@${'c'.repeat(4000)}!.c+c+`);
+
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  // The cache caps entries, not bytes: domains of 2 MB, kept for 10 minutes, would fill the heap
+  it('refuses a domain longer than 253 characters without asking DNS or remembering it', async () => {
+    const verdict = await EmailVerificationService.verifySignup(`ana@${longDomain(254)}`);
+
+    expect(verdict).toEqual({valid: false, reasons: ['Domain does not exist']});
+    expect(resolveMx).not.toHaveBeenCalled();
+    expect(caches.signupDomains.size).toBe(0);
+  });
+
+  it('asks DNS about a domain of 253 characters', async () => {
+    expect(await EmailVerificationService.verifySignup(`ana@${longDomain(253)}`)).toEqual({valid: true, reasons: []});
+    expect(resolveMx).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not remember a domain longer than 253 characters looked up ahead', async () => {
+    await EmailVerificationService.prefetchSignupDomains([`ana@${'c'.repeat(2_000_000)}.com`, 'luis@shop.org']);
+
+    expect([...caches.signupDomains.keys()]).toEqual(['shop.org']);
+    expect(resolveMx).toHaveBeenCalledTimes(1);
   });
 
   it("remembers a domain's clear answer for 10 minutes, and an uncertain one for a minute", async () => {
