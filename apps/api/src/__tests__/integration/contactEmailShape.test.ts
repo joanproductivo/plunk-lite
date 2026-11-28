@@ -49,6 +49,7 @@ describe('the shape of a contact address (Plunk Lite)', () => {
     expect(outcome.status, label).toBe(422);
     expect(outcome.error, label).toBeInstanceOf(HttpException);
     expect((outcome.error as HttpException).errorCode, label).toBe(ErrorCode.INVALID_EMAIL);
+    expect((outcome.error as HttpException).details, label).toEqual({reasons: ['Invalid email format']});
   }
 
   describe('POST /contacts', () => {
@@ -100,6 +101,12 @@ describe('the shape of a contact address (Plunk Lite)', () => {
 
       expect((await update(legacy.id, {email: 'legacy', data: {plan: 'pro'}})).status).toBe(200);
       expect((await stored(legacy.id)).data).toEqual({plan: 'pro'});
+
+      // Stored untrimmed (the migration that normalized addresses trims only spaces) and sent back as
+      // it is: still the stored address, though not equal to it once normalized
+      const untrimmedLegacy = await factories.createContact({projectId: project.id, email: 'untrimmed\t'});
+      expect((await update(untrimmedLegacy.id, {email: 'untrimmed\t', data: {plan: 'pro'}})).status).toBe(200);
+      expect((await stored(untrimmedLegacy.id)).data).toEqual({plan: 'pro'});
 
       for (const contact of [legacy, untrimmed]) {
         expect((await update(contact.id, {data: {plan: 'team'}})).status, contact.email).toBe(200);

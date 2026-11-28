@@ -664,6 +664,9 @@ describe('processContactImport: existing contacts and edge rows', () => {
 
     expect(result.failureCount).toBe(1);
     expect(result.errors).toHaveLength(1);
+    // Failed in the catch, not at the shape check, which cuts the email too. Once the cells no longer
+    // overflow the stack, this row has to fail there some other way
+    expect(result.errors[0]?.error).not.toBe('Invalid email format');
     expect(result.errors[0]?.email).toBe('a'.repeat(254));
   });
 

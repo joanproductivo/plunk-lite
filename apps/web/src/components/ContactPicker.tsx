@@ -27,7 +27,7 @@ interface ContactPickerProps {
 const CHIP_LIMIT = 8;
 
 // Plunk Lite: the addresses the API would create a contact for, so a pasted one shown as new is created
-function parseEmails(raw: string): string[] {
+export function parseEmails(raw: string): string[] {
   return raw
     .split(/[\n,;]+/)
     .map(s => s.trim().toLowerCase())
