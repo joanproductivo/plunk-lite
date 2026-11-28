@@ -166,9 +166,10 @@ agent can build and edit a branching workflow without opening the builder.
   that already leads somewhere gets the new step inserted in between.
 - `plunk_delete_workflow_step` reconnects the flow around the step by default. Removing a condition
   requires choosing `downstream`: `detach` keeps the steps below it, `delete` removes them too.
-- The API stores step settings without validating them, and only the executor parses them, so a bad
-  setting would surface as a failed run for a real contact. The tools validate settings against the
-  same rules first, including condition fields the executor cannot resolve.
+- The API checks only a wait until a date and a webhook's headers (at most 50, all text; both Plunk
+  Lite) when it saves a step, and the executor parses the rest, so a bad setting would surface as a
+  failed run for a real contact. The tools validate settings against the same rules first, including
+  condition fields the executor cannot resolve.
 - `plunk_check_workflow` prints the flow as numbered lines in the order a contact walks it and lists
   problems; `plunk_set_workflow_enabled` refuses to enable a workflow while any are errors.
 - A `DELAY` waits for a duration (`amount` + `unit`) or until a date (`until` + `timezone`, Plunk Lite),

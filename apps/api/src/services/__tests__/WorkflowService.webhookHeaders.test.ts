@@ -1,0 +1,139 @@
+import {WorkflowExecutionStatus, WorkflowStepType} from '@plunk/db';
+import {beforeEach, describe, expect, it} from 'vitest';
+
+import {factories, getPrismaClient} from '../../../../../test/helpers';
+import {WorkflowService} from '../WorkflowService';
+
+const URL = 'https://example.com/hook';
+const POSITION = {x: 0, y: 0};
+
+const headers = (count: number) => Object.fromEntries(Array.from({length: count}, (_, i) => [`h${i}`, `v${i}`]));
+
+const TOO_MANY = {
+  code: 400,
+  errorCode: 'VALIDATION_ERROR',
+  message: 'Invalid step configuration: headers: A webhook step can have at most 50 headers',
+};
+const NOT_TEXT = {
+  code: 400,
+  errorCode: 'VALIDATION_ERROR',
+  message: 'Invalid step configuration: headers.A: Expected string, received number',
+};
+
+/**
+ * Plunk Lite: a webhook step's headers are checked when it is saved. Headers that fail its schema
+ * would fail every run of the step; the rest of its configuration is checked when it runs.
+ */
+describe('WorkflowService - the headers of a webhook step', () => {
+  const prisma = getPrismaClient();
+  let projectId: string;
+  let workflowId: string;
+  let triggerId: string;
+
+  beforeEach(async () => {
+    const {project} = await factories.createUserWithProject();
+    projectId = project.id;
+    workflowId = (await factories.createWorkflow({projectId})).id;
+    triggerId = (await prisma.workflowStep.findFirstOrThrow({where: {workflowId, type: WorkflowStepType.TRIGGER}})).id;
+  });
+
+  const add = (type: WorkflowStepType, config: Record<string, unknown>) =>
+    WorkflowService.addStep(projectId, workflowId, {type, name: 'Step', position: POSITION, config});
+
+  /** A step after the trigger, and the transition that leads to it */
+  async function transition() {
+    const step = await factories.createWorkflowStep({workflowId, type: WorkflowStepType.UPDATE_CONTACT});
+    return prisma.workflowTransition.create({data: {fromStepId: triggerId, toStepId: step.id}});
+  }
+
+  it('refuses more than 50 headers, or one that is not text, when a webhook is added', async () => {
+    await expect(add(WorkflowStepType.WEBHOOK, {url: URL, headers: headers(51)})).rejects.toMatchObject(TOO_MANY);
+    await expect(add(WorkflowStepType.WEBHOOK, {url: URL, headers: {A: 1}})).rejects.toMatchObject(NOT_TEXT);
+    expect(await prisma.workflowStep.count({where: {workflowId, type: WorkflowStepType.WEBHOOK}})).toBe(0);
+  });
+
+  it('refuses them when a webhook is updated, and leaves the step as it was', async () => {
+    const step = await add(WorkflowStepType.WEBHOOK, {url: URL, method: 'POST', headers: {A: 'b'}});
+
+    await expect(
+      WorkflowService.updateStep(projectId, workflowId, step.id, {config: {url: URL, headers: headers(51)}}),
+    ).rejects.toMatchObject(TOO_MANY);
+    await expect(
+      WorkflowService.updateStep(projectId, workflowId, step.id, {config: {url: URL, headers: {A: 1}}}),
+    ).rejects.toMatchObject(NOT_TEXT);
+
+    expect((await prisma.workflowStep.findUniqueOrThrow({where: {id: step.id}})).config).toEqual({
+      url: URL,
+      method: 'POST',
+      headers: {A: 'b'},
+    });
+  });
+
+  it('refuses them before saying the workflow has runs in progress', async () => {
+    const step = await add(WorkflowStepType.WEBHOOK, {url: URL, headers: {A: 'b'}});
+    const {id: contactId} = await factories.createContact({projectId});
+    await prisma.workflow.update({where: {id: workflowId}, data: {enabled: true}});
+    await prisma.workflowExecution.create({
+      data: {workflowId, contactId, status: WorkflowExecutionStatus.RUNNING, currentStepId: triggerId},
+    });
+
+    await expect(
+      WorkflowService.updateStep(projectId, workflowId, step.id, {config: {url: URL, headers: headers(51)}}),
+    ).rejects.toMatchObject(TOO_MANY);
+    await expect(
+      WorkflowService.updateStep(projectId, workflowId, step.id, {config: {url: URL, headers: {A: 'c'}}}),
+    ).rejects.toMatchObject({code: 409});
+  });
+
+  it('refuses them when a webhook is inserted between two steps', async () => {
+    const {id} = await transition();
+
+    await expect(
+      WorkflowService.insertStepOnTransition(projectId, workflowId, id, {
+        type: WorkflowStepType.WEBHOOK,
+        name: 'Step',
+        config: {url: URL, headers: headers(51)},
+      }),
+    ).rejects.toMatchObject(TOO_MANY);
+    await expect(
+      WorkflowService.insertStepOnTransition(projectId, workflowId, id, {
+        type: WorkflowStepType.WEBHOOK,
+        name: 'Step',
+        config: {url: URL, headers: {A: 1}},
+      }),
+    ).rejects.toMatchObject(NOT_TEXT);
+    expect(await prisma.workflowStep.count({where: {workflowId, type: WorkflowStepType.WEBHOOK}})).toBe(0);
+  });
+
+  it('saves a webhook with no configuration yet, and one as the dashboard saves it', async () => {
+    const empty = await add(WorkflowStepType.WEBHOOK, {});
+    const fifty = await add(WorkflowStepType.WEBHOOK, {url: URL, method: 'POST', headers: headers(50)});
+    const {id} = await transition();
+    const inserted = await WorkflowService.insertStepOnTransition(projectId, workflowId, id, {
+      type: WorkflowStepType.WEBHOOK,
+      name: 'Step',
+      config: {url: URL, method: 'POST', headers: {A: 'b'}},
+    });
+
+    expect(empty.config).toEqual({});
+    expect(fifty.config).toMatchObject({headers: headers(50)});
+    expect(inserted.config).toMatchObject({headers: {A: 'b'}});
+    await expect(
+      WorkflowService.updateStep(projectId, workflowId, empty.id, {config: {url: URL, headers: {A: 'b'}}}),
+    ).resolves.toMatchObject({config: {url: URL, headers: {A: 'b'}}});
+  });
+
+  it('checks the headers of a webhook only, and not on a change of name alone', async () => {
+    const other = await add(WorkflowStepType.UPDATE_CONTACT, {updates: {plan: 'pro'}, headers: {A: 1}});
+    const step = await factories.createWorkflowStep({
+      workflowId,
+      type: WorkflowStepType.WEBHOOK,
+      config: {url: URL, headers: {A: 1}},
+    });
+
+    expect(other.config).toMatchObject({headers: {A: 1}});
+    await expect(
+      WorkflowService.updateStep(projectId, workflowId, step.id, {name: 'Renamed', position: {x: 10, y: 10}}),
+    ).resolves.toMatchObject({name: 'Renamed'});
+  });
+});
