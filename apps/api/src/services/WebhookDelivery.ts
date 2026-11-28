@@ -6,6 +6,16 @@ export const WEBHOOK_RETRY_DELAYS_MS = [3_000, 30_000, 5 * 60_000, 30 * 60_000, 
 /** Longest a webhook request may take, each redirect on its own */
 export const WEBHOOK_TIMEOUT_MS = 10_000;
 
+/**
+ * Longest URL taken, as its variables leave it, or as a redirect's reads once encoded. The step's
+ * output keeps the first, and the errors name the scheme or the host of either. Servers take about
+ * this much by default.
+ */
+export const WEBHOOK_REQUEST_URL_MAX = 8192;
+
+/** Longest host name DNS resolves, with its final dot */
+export const WEBHOOK_HOSTNAME_MAX = 254;
+
 /** The header naming a delivery: the same on every attempt, for a receiver to drop repeats */
 export const WEBHOOK_DELIVERY_HEADER = 'X-Plunk-Delivery-Id';
 

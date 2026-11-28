@@ -51,6 +51,8 @@ import {
   isTransientStatus,
   toDeliveryError,
   WEBHOOK_DELIVERY_HEADER,
+  WEBHOOK_HOSTNAME_MAX,
+  WEBHOOK_REQUEST_URL_MAX,
   WEBHOOK_RETRY_DELAYS_MS,
   WEBHOOK_TIMEOUT_MS,
   WebhookTransientError,
@@ -1298,6 +1300,12 @@ export class WorkflowExecutionService {
     let currentUrl = url;
 
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+      // Plunk Lite: a short URL can render megabytes of the event's data, which its errors or the
+      // step's output would carry. Before it is parsed, which would copy it all.
+      if (currentUrl.length > WEBHOOK_REQUEST_URL_MAX) {
+        throw new Error(`Webhook URL longer than ${WEBHOOK_REQUEST_URL_MAX} characters`);
+      }
+
       // Plunk Lite: a URL that cannot be parsed is reported without it: Node's error carries it whole,
       // token included, and the logs print it
       let parsed: URL;
@@ -1308,7 +1316,7 @@ export class WorkflowExecutionService {
       }
 
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-        throw new Error(`Webhook URL scheme not allowed: ${parsed.protocol}`);
+        throw new Error(`Webhook URL scheme not allowed: ${parsed.protocol.slice(0, 32)}`);
       }
 
       // WHATWG URL keeps the brackets on IPv6 literals (http://[::1]/)
@@ -1316,6 +1324,12 @@ export class WorkflowExecutionService {
         parsed.hostname.startsWith('[') && parsed.hostname.endsWith(']')
           ? parsed.hostname.slice(1, -1)
           : parsed.hostname;
+
+      // Plunk Lite: it could not be resolved, and the error would name it whole; punycode can make it
+      // several times longer than the URL it came in
+      if (hostname.length > WEBHOOK_HOSTNAME_MAX) {
+        throw new Error('Webhook URL with a host name longer than DNS allows');
+      }
 
       // An IP literal needs no resolution — validate it directly
       let address: string;
