@@ -77,8 +77,7 @@ describe('WorkflowExecutionService - a step configuration that fails its schema'
     expect(error.stack!.length).toBeLessThan(4096);
     const row = await run.stepRow();
     expect(row.status).toBe(StepExecutionStatus.FAILED);
-    expect(row.error).toMatch(/^Invalid step configuration: headers\.h0: Expected string, received number; /);
-    expect(row.error).toMatch(/ \(and 19995 more\)$/);
+    expect(row.error).toBe('Invalid step configuration: headers: A webhook step can have at most 50 headers');
     expect(await run.status()).toBe(WorkflowExecutionStatus.FAILED);
     expect((await run.alert())?.lastError).toBe(row.error);
   });

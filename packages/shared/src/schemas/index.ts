@@ -28,6 +28,8 @@ export const TRACK_DATA_MAX_DEPTH = 6;
 export const EVENT_NAME_MAX = 100;
 /** Plunk Lite: most recipients in one /v1/send */
 export const SEND_MAX_RECIPIENTS = 50;
+/** Plunk Lite: most headers a webhook step sends */
+const WEBHOOK_HEADERS_MAX = 50;
 
 // A surrogate without its pair. No lookbehind and not String#isWellFormed: the dashboard loads this
 // package too, and older Safari and Firefox have neither.
@@ -528,7 +530,15 @@ export const WorkflowStepConfigSchemas = {
   webhook: z.object({
     url: z.string().url(),
     method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).default('POST'),
-    headers: z.record(z.string()).optional(),
+    // Plunk Lite: the count before the values -- zod 3 checks every value of a record and keeps a
+    // problem for each one that fails
+    headers: z
+      .record(z.unknown())
+      .refine(headers => Object.keys(headers).length <= WEBHOOK_HEADERS_MAX, {
+        message: `A webhook step can have at most ${WEBHOOK_HEADERS_MAX} headers`,
+      })
+      .pipe(z.record(z.string()))
+      .optional(),
     body: jsonSchema.optional(),
   }),
   updateContact: z
