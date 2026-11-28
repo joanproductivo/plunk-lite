@@ -119,6 +119,15 @@ describe('FailureAlertService', () => {
       expect(await FailureAlertService.listOpen(projectId)).toHaveLength(1);
     });
 
+    it('records an error whose cut at 1,000 characters splits an emoji', async () => {
+      // Plunk Lite: Postgres refuses half of the pair the cut would leave, and the failure was lost
+      await fail(`${'a'.repeat(999)}😀 and more`);
+
+      const {lastError} = await row();
+      expect(lastError).toBe(`${'a'.repeat(999)}\ufffd`);
+      expect((lastError as string & {isWellFormed(): boolean}).isWellFormed()).toBe(true);
+    });
+
     it('never throws, whatever goes wrong, and says no alert is on its way', async () => {
       vi.spyOn(servicePrisma, '$queryRaw').mockRejectedValueOnce(new Error('database down'));
       await expect(fail()).resolves.toBe(false);
