@@ -34,6 +34,7 @@ import {DASHBOARD_URI} from '../app/constants.js';
 import {POOL_WAIT_TRANSACTION} from '../utils/database.js';
 import {getDateRange, isDateString} from '../utils/dates.js';
 import {readCapped} from '../utils/readCapped.js';
+import {parseStepConfig} from '../utils/stepConfig.js';
 import {stepOutput} from '../utils/stepOutput.js';
 import {signWebhook, WEBHOOK_SIGNATURE_HEADER} from '../utils/webhookSignature.js';
 import {pickTransition, timeoutTransition} from '../utils/workflowTransitions.js';
@@ -711,7 +712,7 @@ export class WorkflowExecutionService {
     }
 
     // Parse and validate step config using schema
-    const stepConfig = WorkflowStepConfigSchemas.sendEmail.parse(config);
+    const stepConfig = parseStepConfig(WorkflowStepConfigSchemas.sendEmail, config);
     const recipientConfig = stepConfig.recipient || {type: 'CONTACT' as const};
 
     // Get contact data for variable substitution
@@ -800,8 +801,8 @@ export class WorkflowExecutionService {
   ): Promise<StepResult> {
     // Plunk Lite: a configuration with `until` is read as a wait until a date, never as a duration
     const parsed = hasDateWaitShape(config)
-      ? WorkflowStepConfigSchemas.delay.options[1].parse(config)
-      : WorkflowStepConfigSchemas.delay.parse(config);
+      ? parseStepConfig(WorkflowStepConfigSchemas.delay.options[1], config)
+      : parseStepConfig(WorkflowStepConfigSchemas.delay, config);
     if ('until' in parsed) {
       return this.executeDateWait(step, execution, stepExecution, parsed);
     }
@@ -993,7 +994,7 @@ export class WorkflowExecutionService {
     stepExecution: WorkflowStepExecution,
     config: StepConfig,
   ): Promise<StepResult> {
-    const {eventName, timeout} = WorkflowStepConfigSchemas.waitForEvent.parse(config);
+    const {eventName, timeout} = parseStepConfig(WorkflowStepConfigSchemas.waitForEvent, config);
 
     // Calculate timeout
     const timeoutDate = timeout ? new Date(Date.now() + timeout * 1000) : null;
@@ -1046,7 +1047,7 @@ export class WorkflowExecutionService {
     _stepExecution: WorkflowStepExecution | null,
     config: StepConfig,
   ): Promise<StepResult> {
-    const parsed = WorkflowStepConfigSchemas.condition.parse(config);
+    const parsed = parseStepConfig(WorkflowStepConfigSchemas.condition, config);
 
     // Get the value to evaluate
     const contact = execution.contact;
@@ -1381,7 +1382,7 @@ export class WorkflowExecutionService {
     stepExecution: WorkflowStepExecution,
     config: StepConfig,
   ): Promise<StepResult> {
-    const {url, method, headers, body} = WorkflowStepConfigSchemas.webhook.parse(config);
+    const {url, method, headers, body} = parseStepConfig(WorkflowStepConfigSchemas.webhook, config);
 
     // Prepare webhook payload
     const contact = execution.contact;
@@ -1640,7 +1641,7 @@ export class WorkflowExecutionService {
     _stepExecution: WorkflowStepExecution,
     config: StepConfig,
   ): Promise<StepResult> {
-    const {updates, subscriptionAction, segments} = WorkflowStepConfigSchemas.updateContact.parse(config);
+    const {updates, subscriptionAction, segments} = parseStepConfig(WorkflowStepConfigSchemas.updateContact, config);
 
     const contact = execution.contact;
     const currentData =
