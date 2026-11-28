@@ -197,6 +197,8 @@ describe('DateWaits.rescheduleRound', () => {
   let projectId: string;
   let workflowId: string;
   let stepId: string;
+  /** The step's date when it is created, an hour ahead; computed once, since `wall` changes with the minute */
+  let firstDate: {until: string; timezone: string};
 
   beforeEach(async () => {
     await workflowQueue.obliterate({force: true});
@@ -204,16 +206,15 @@ describe('DateWaits.rescheduleRound', () => {
     projectId = project.id;
     const workflow = await factories.createWorkflow({projectId, enabled: true});
     workflowId = workflow.id;
-    stepId = (
-      await factories.createWorkflowStep({workflowId, type: WorkflowStepType.DELAY, config: dateWait(60 * MINUTE)})
-    ).id;
+    firstDate = dateWait(60 * MINUTE);
+    stepId = (await factories.createWorkflowStep({workflowId, type: WorkflowStepType.DELAY, config: firstDate})).id;
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  /** `count` runs waiting at the step since an hour ago's date, with their delay's end queued */
+  /** `count` runs waiting at the step's first date, with their delay's end queued */
   async function waiting(count: number, {queued = true, output}: {queued?: boolean; output?: object} = {}) {
     const contacts = await factories.createContacts(projectId, count);
     const runs = [];
@@ -221,13 +222,12 @@ describe('DateWaits.rescheduleRound', () => {
       const execution = await prisma.workflowExecution.create({
         data: {workflowId, contactId: contact.id, status: WorkflowExecutionStatus.WAITING, currentStepId: stepId},
       });
-      const old = dateWait(60 * MINUTE);
       const row = await prisma.workflowStepExecution.create({
         data: {
           executionId: execution.id,
           stepId,
           status: StepExecutionStatus.COMPLETED,
-          output: output ?? {...old, at: instant(old), resumeAt: instant(old)},
+          output: output ?? {...firstDate, at: instant(firstDate), resumeAt: instant(firstDate)},
         },
       });
       if (queued) {
@@ -269,7 +269,8 @@ describe('DateWaits.rescheduleRound', () => {
   it('moves the contacts waiting to their own instants when a spread is added, changed or removed', async () => {
     const runs = await waiting(3);
     const reschedule = vi.spyOn(QueueService, 'rescheduleWorkflowDelayEnd');
-    const config = {...dateWait(60 * MINUTE), spreadMinutes: 120};
+    const date = dateWait(60 * MINUTE);
+    const config = {...date, spreadMinutes: 120};
     await prisma.workflowStep.update({where: {id: stepId}, data: {config}});
     const at = new Date(instant(config));
 
@@ -293,7 +294,8 @@ describe('DateWaits.rescheduleRound', () => {
     await round();
     expect(reschedule).toHaveBeenCalledTimes(6);
 
-    await prisma.workflowStep.update({where: {id: stepId}, data: {config: dateWait(60 * MINUTE)}});
+    // The same date with no spread
+    await prisma.workflowStep.update({where: {id: stepId}, data: {config: date}});
     await round();
     expect(reschedule).toHaveBeenCalledTimes(9);
     const output = (await prisma.workflowStepExecution.findUniqueOrThrow({where: {id: runs[0]!.rowId}})).output;
@@ -367,12 +369,12 @@ describe('DateWaits.rescheduleRound', () => {
     vi.spyOn(queued, 'getState').mockResolvedValue('active');
     vi.spyOn(workflowQueue, 'getJob').mockResolvedValue(queued);
 
-    await setDate(10 * MINUTE);
+    const target = await setDate(10 * MINUTE);
     await expect(round()).rejects.toThrow(/could not be moved/);
     vi.mocked(workflowQueue.getJob).mockRestore();
 
     expect((await prisma.workflowStepExecution.findUniqueOrThrow({where: {id: run!.rowId}})).output).not.toMatchObject({
-      at: instant(dateWait(10 * MINUTE)),
+      at: instant(target),
     });
   });
 
@@ -404,14 +406,14 @@ describe('DateWaits.rescheduleRound', () => {
   it('goes in rounds, the next one queued after the last run', async () => {
     const runs = await waiting(RESCHEDULE_PER_ROUND + 1, {queued: false});
     const next = vi.spyOn(QueueService, 'queueDateWaitReschedule');
-    await setDate(10 * MINUTE);
+    const target = await setDate(10 * MINUTE);
 
     await round();
 
     const lastOfRound = [...runs].map(run => run.executionId).sort()[RESCHEDULE_PER_ROUND - 1];
     expect(next).toHaveBeenCalledWith({type: 'reschedule-date-wait', stepId, passId: 'p', after: lastOfRound});
     const moved = await prisma.workflowStepExecution.count({
-      where: {stepId, output: {path: ['at'], equals: instant(dateWait(10 * MINUTE))}},
+      where: {stepId, output: {path: ['at'], equals: instant(target)}},
     });
     expect(moved).toBe(RESCHEDULE_PER_ROUND);
 
