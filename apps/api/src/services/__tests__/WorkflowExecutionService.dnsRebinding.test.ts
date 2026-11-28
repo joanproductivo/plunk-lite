@@ -1,9 +1,11 @@
 import dns from 'node:dns/promises';
 import http from 'node:http';
+import net from 'node:net';
 import type {AddressInfo} from 'node:net';
 
 import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 
+import {WebhookTransientError} from '../WebhookDelivery.js';
 import {WorkflowExecutionService} from '../WorkflowExecutionService.js';
 
 /**
@@ -98,5 +100,65 @@ describe('WorkflowExecutionService webhook DNS rebinding', () => {
     );
     expect(lookup).not.toHaveBeenCalled();
     expect(requests).toBe(0);
+  });
+
+  it('resolves only the address family the socket asked for', async () => {
+    treatLoopbackAsPublic();
+    const lookup = answer([{address: '127.0.0.1', family: 4}]);
+
+    const result = await new Promise<{address: unknown; family: unknown}>((resolve, reject) =>
+      service.webhookLookup(
+        'dual-stack.test',
+        {family: 4, hints: 0},
+        (err: Error | null, address: unknown, family: unknown) => (err ? reject(err) : resolve({address, family})),
+      ),
+    );
+
+    expect(lookup).toHaveBeenCalledWith('dual-stack.test', {all: true, family: 4, hints: 0});
+    expect(result).toEqual({address: '127.0.0.1', family: 4});
+  });
+
+  // Plunk Lite: a failure of the agent's lookup is told and retried as one before fetch was
+  it('tells a name that does not resolve by host, and repeats only a DNS that could not answer', async () => {
+    const dnsError = (code: string) => Object.assign(new Error(`getaddrinfo ${code}`), {code});
+    vi.spyOn(dns, 'lookup').mockRejectedValueOnce(dnsError('ENOTFOUND')).mockRejectedValueOnce(dnsError('EAI_AGAIN'));
+
+    const missing = await safeFetch(`http://missing.test:${port}/path?token=secret`).catch((e: unknown) => e);
+    expect(missing).not.toBeInstanceOf(WebhookTransientError);
+    expect((missing as Error).message).toBe('DNS lookup failed for missing.test: ENOTFOUND');
+
+    const busy = await safeFetch(`http://busy.test:${port}/`).catch((e: unknown) => e);
+    expect(busy).toBeInstanceOf(WebhookTransientError);
+    expect((busy as Error).message).toBe('DNS lookup failed for busy.test: EAI_AGAIN');
+    expect(requests).toBe(0);
+  });
+
+  it('tells a name that resolves to no address at all as one that does not resolve', async () => {
+    answer([]);
+
+    const empty = await safeFetch(`http://empty.test:${port}/`).catch((e: unknown) => e);
+
+    expect(empty).not.toBeInstanceOf(WebhookTransientError);
+    expect((empty as Error).message).toBe('DNS lookup failed for empty.test: ENOTFOUND');
+    expect(requests).toBe(0);
+  });
+
+  // Plunk Lite: networkDefaults gives each of a host's addresses 2 s to connect, not Node's 250 ms.
+  // The agent would lose that silently if undici passed the socket its own happy eyeballs options.
+  it('leaves the time each address gets to connect to the process default', async () => {
+    treatLoopbackAsPublic();
+    answer([{address: '127.0.0.1', family: 4}]);
+    const connect = vi.spyOn(net, 'connect');
+    const ourLookup = vi.spyOn(service, 'webhookLookup');
+
+    const response = await safeFetch(`http://attempt-timeout.test:${port}/`);
+
+    expect(await response.text()).toBe('FIXTURE');
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(ourLookup).toHaveBeenCalledTimes(1);
+    const options = connect.mock.calls[0]![0] as Record<string, unknown>;
+    expect(options.lookup).toBeTypeOf('function');
+    expect(options).not.toHaveProperty('autoSelectFamily');
+    expect(options).not.toHaveProperty('autoSelectFamilyAttemptTimeout');
   });
 });
