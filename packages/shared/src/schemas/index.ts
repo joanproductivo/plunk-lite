@@ -75,6 +75,24 @@ export function boundedJson(maxBytes: number, maxDepth: number) {
     .pipe(jsonSchema);
 }
 
+/**
+ * Plunk Lite: a z.array that checks at most one item past its maximum. zod 3 checks every item even
+ * past `.max()` and keeps an issue for each one that fails (GHSA-mrhx-c7xc-m3w5): a 2 MB list of
+ * failing items would fill the api's heap. One item past the maximum is enough for `.max()` to
+ * fail, and the rest is never looked at: a list up to that length behaves as z.array, errors
+ * included, and a longer one fails as the same list cut short would.
+ */
+export function boundedArray<T extends z.ZodTypeAny>(
+  item: T,
+  max: number,
+  {min = 0, maxMessage}: {min?: number; maxMessage?: string} = {},
+) {
+  return z.preprocess(
+    value => (Array.isArray(value) && value.length > max + 1 ? value.slice(0, max + 1) : value),
+    z.array(item).min(min).max(max, maxMessage),
+  );
+}
+
 const uuid = z.string().uuid();
 const email = z.string().email();
 
@@ -171,7 +189,7 @@ export const ProjectSchemas = {
 const bulkAction = z.discriminatedUnion('mode', [
   z.object({
     mode: z.literal('ids'),
-    contactIds: z.array(uuid).min(1).max(1000),
+    contactIds: boundedArray(uuid, 1000, {min: 1}),
   }),
   z.object({
     mode: z.literal('query'),
@@ -183,7 +201,7 @@ const bulkAction = z.discriminatedUnion('mode', [
         segmentId: uuid.optional(),
       })
       .default({}),
-    excludeIds: z.array(uuid).max(10000).optional(),
+    excludeIds: boundedArray(uuid, 10000).optional(),
   }),
 ]);
 
@@ -198,7 +216,7 @@ export const ContactSchemas = {
   /** Body of the bulk add-to / remove-from segment routes: a selector plus the static segment. */
   bulkSegmentAction: bulkAction.and(z.object({targetSegmentId: uuid})),
   lookup: z.object({
-    emails: z.array(z.string().email()).min(1).max(500),
+    emails: boundedArray(z.string().email(), 500, {min: 1}),
   }),
   /**
    * Body of the recipient-facing snooze endpoint. A closed enum rather than a date: the
@@ -271,13 +289,13 @@ export const SegmentSchemas = {
   }),
   // Same shape as `TemplateSchemas.bulkUpdate`; SegmentService.bulkUpdate deletes all or none.
   bulkUpdate: z.object({
-    ids: z.array(uuid).min(1).max(SEGMENTS_BULK_MAX),
+    ids: boundedArray(uuid, SEGMENTS_BULK_MAX, {min: 1}),
     delete: z.boolean().optional(),
   }),
   members: z.object({
     // No format check: contacts are matched by their stored email, and imports accept addresses
     // a strict validator would reject
-    emails: z.array(z.string().trim().min(1).max(320)).min(1).max(SEGMENT_MEMBERS_MAX),
+    emails: boundedArray(z.string().trim().min(1).max(320), SEGMENT_MEMBERS_MAX, {min: 1}),
     // Plunk Lite: contacts created here are never subscribed -- adding to a segment is not a sign-up
     createMissing: z.boolean().optional(),
   }),
@@ -317,7 +335,7 @@ export const TemplateSchemas = {
   // request shape callers already depend on. Keep this as the single source of
   // truth for what bulk operations the endpoint accepts.
   bulkUpdate: z.object({
-    ids: z.array(uuid).min(1).max(1000),
+    ids: boundedArray(uuid, 1000, {min: 1}),
     delete: z.boolean().optional(),
   }),
 };
@@ -392,7 +410,7 @@ export const WorkflowSchemas = {
   // future bulk operations (e.g. enable/disable) can stack onto the same
   // endpoint without changing the request shape callers already depend on.
   bulkUpdate: z.object({
-    ids: z.array(uuid).min(1).max(1000),
+    ids: boundedArray(uuid, 1000, {min: 1}),
     delete: z.boolean().optional(),
   }),
 };
@@ -484,28 +502,27 @@ export const WorkflowStepConfigSchemas = {
     z.object({
       mode: z.literal('multi'),
       field: z.string().min(1),
-      branches: z
-        .array(
-          z.object({
-            id: z.string().min(1),
-            name: z.string().min(1),
-            operator: z.enum([
-              'equals',
-              'notEquals',
-              'contains',
-              'notContains',
-              'greaterThan',
-              'lessThan',
-              'greaterThanOrEqual',
-              'lessThanOrEqual',
-              'exists',
-              'notExists',
-            ]),
-            value: z.any().optional(),
-          }),
-        )
-        .min(1)
-        .max(20),
+      branches: boundedArray(
+        z.object({
+          id: z.string().min(1),
+          name: z.string().min(1),
+          operator: z.enum([
+            'equals',
+            'notEquals',
+            'contains',
+            'notContains',
+            'greaterThan',
+            'lessThan',
+            'greaterThanOrEqual',
+            'lessThanOrEqual',
+            'exists',
+            'notExists',
+          ]),
+          value: z.any().optional(),
+        }),
+        20,
+        {min: 1},
+      ),
     }),
   ]),
   webhook: z.object({
@@ -521,8 +538,8 @@ export const WorkflowStepConfigSchemas = {
       /** Static segments to add the contact to and remove it from, by id */
       segments: z
         .object({
-          add: z.array(uuid).max(WORKFLOW_SEGMENT_CHANGES_MAX).default([]),
-          remove: z.array(uuid).max(WORKFLOW_SEGMENT_CHANGES_MAX).default([]),
+          add: boundedArray(uuid, WORKFLOW_SEGMENT_CHANGES_MAX).default([]),
+          remove: boundedArray(uuid, WORKFLOW_SEGMENT_CHANGES_MAX).default([]),
         })
         .refine(value => !value.add.some(id => value.remove.includes(id)), {
           message: 'A segment cannot be both added and removed',
@@ -562,7 +579,7 @@ export const DomainSchemas = {
 };
 
 /** Plunk Lite: the segments a campaign leaves out */
-const campaignExcludedSegments = z.array(uuid).max(CAMPAIGN_EXCLUDED_SEGMENTS_MAX).optional();
+const campaignExcludedSegments = boundedArray(uuid, CAMPAIGN_EXCLUDED_SEGMENTS_MAX).optional();
 
 export const CampaignSchemas = {
   create: z.object({
@@ -614,7 +631,7 @@ export const CampaignSchemas = {
   // CampaignService.bulkUpdate rather than here, so it comes back in the same error
   // envelope as the ownership and status guards.
   bulkUpdate: z.object({
-    ids: z.array(uuid).min(1).max(1000),
+    ids: boundedArray(uuid, 1000, {min: 1}),
     delete: z.boolean().optional(),
     archived: z.boolean().optional(),
   }),
@@ -635,9 +652,7 @@ const requestSegments = z.preprocess(
       : isEmptySegmentEntry(value)
         ? undefined
         : value,
-  z
-    .array(uuid.nullable())
-    .max(REQUEST_SEGMENTS_MAX)
+  boundedArray(uuid.nullable(), REQUEST_SEGMENTS_MAX)
     .optional()
     .transform((entries): RequestedSegment[] =>
       (entries ?? []).flatMap((id, index) => (id === null ? [] : [{id, index}])),
@@ -668,19 +683,18 @@ export const ActionSchemas = {
           name: recipientName.optional(),
           email: email,
         }),
-        z
-          .array(
-            z.union([
-              email, // Array of email strings
-              z.object({
-                // Array of objects with name and email
-                name: recipientName.optional(),
-                email: email,
-              }),
-            ]),
-          )
-          .min(1)
-          .max(SEND_MAX_RECIPIENTS),
+        boundedArray(
+          z.union([
+            email, // Array of email strings
+            z.object({
+              // Array of objects with name and email
+              name: recipientName.optional(),
+              email: email,
+            }),
+          ]),
+          SEND_MAX_RECIPIENTS,
+          {min: 1},
+        ),
       ]),
       subject: z.string().min(1).max(998).regex(/^[^\r\n]*$/, 'Subject contains invalid characters').optional(),
       body: z.string().min(1).optional(),
@@ -720,9 +734,9 @@ export const ActionSchemas = {
       data: boundedJson(TRACK_DATA_MAX_BYTES, TRACK_DATA_MAX_DEPTH).optional(),
       /** Plunk Lite: static segments to add each recipient sent to to, by id */
       segments: requestSegments,
-      attachments: z
-        .array(
-          z.object({
+      attachments: boundedArray(
+        z
+          .object({
             filename: z.string().min(1).max(255).regex(/^[^\r\n"]+$/, 'Filename contains invalid characters'),
             content: z.string().min(1), // Base64 encoded file content
             contentType: z.string().min(1).max(255),
@@ -734,13 +748,12 @@ export const ActionSchemas = {
               .optional(),
             disposition: z.enum(['attachment', 'inline']).default('attachment'),
           })
-            .refine(data => data.disposition !== 'inline' || !!data.contentId, {
-              message: 'Content ID is required when disposition is inline',
-              path: ['contentId'],
-            }),
-        )
-        .max(Number(process.env['MAX_ATTACHMENTS_COUNT'] ?? 10))
-        .optional(),
+          .refine(data => data.disposition !== 'inline' || !!data.contentId, {
+            message: 'Content ID is required when disposition is inline',
+            path: ['contentId'],
+          }),
+        Number(process.env['MAX_ATTACHMENTS_COUNT'] ?? 10),
+      ).optional(),
     })
     .superRefine((data, ctx) => {
       // Validate that either template or subject+body are provided
@@ -866,17 +879,14 @@ export const isFailureNotice = (sourceKey: string) => NOTICE_KINDS.includes(sour
 export const AlertSchemas = {
   // An empty list turns the alert emails off; the dashboard banner stays.
   settings: z.object({
-    recipients: z
-      .array(z.string().trim().toLowerCase().email())
-      .max(ALERT_RECIPIENTS_MAX, `At most ${ALERT_RECIPIENTS_MAX} addresses`),
+    recipients: boundedArray(z.string().trim().toLowerCase().email(), ALERT_RECIPIENTS_MAX, {
+      maxMessage: `At most ${ALERT_RECIPIENTS_MAX} addresses`,
+    }),
     fromEmail: z.string().trim().toLowerCase().email().optional(),
     fromName: z.string().trim().max(100).optional(),
   }),
   // The failures the banner showed, each with the last failure it saw
   review: z.object({
-    seen: z
-      .array(z.object({id: uuid, lastAt: z.string().datetime()}))
-      .min(1)
-      .max(FAILURE_ALERTS_OPEN_MAX),
+    seen: boundedArray(z.object({id: uuid, lastAt: z.string().datetime()}), FAILURE_ALERTS_OPEN_MAX, {min: 1}),
   }),
 } as const;
