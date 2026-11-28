@@ -3,6 +3,7 @@
  * Processes CSV contact imports with validation and batch processing
  */
 
+import {EMAIL_ADDRESS_MAX} from '@plunk/shared';
 import type {ContactImportJobData, ContactImportResult} from '@plunk/types';
 import {type Job, Worker} from 'bullmq';
 import signale from 'signale';
@@ -13,6 +14,7 @@ import {type ImportedRow, ImportSegmentResolver} from '../services/ImportSegment
 import {NtfyService} from '../services/NtfyService.js';
 import {importQueue} from '../services/QueueService.js';
 import {SuppressionService} from '../services/SuppressionService.js';
+import {isContactAddress} from '../utils/emailAddress.js';
 
 import {importedSubscription, parseImportCsv, splitImportRecord} from './import-csv.js';
 
@@ -113,12 +115,13 @@ export async function processContactImport(job: Job<ContactImportJobData>): Prom
             continue;
           }
 
-          // Basic email validation
-          if (!isValidEmail(email)) {
+          // Plunk Lite: an address's shape, as it would be stored; a cell without one is reported cut
+          // to an address's length, so a huge one does not end up whole in the job's result
+          if (!isContactAddress(email)) {
             result.failureCount++;
             result.errors.push({
               row: rowNumber,
-              email,
+              email: email.slice(0, EMAIL_ADDRESS_MAX),
               error: 'Invalid email format',
             });
             continue;
@@ -175,7 +178,8 @@ export async function processContactImport(job: Job<ContactImportJobData>): Prom
           result.failureCount++;
           result.errors.push({
             row: rowNumber,
-            email: record.email || '',
+            // Plunk Lite: cut to an address's length, as for a cell without an address's shape
+            email: (record.email || '').slice(0, EMAIL_ADDRESS_MAX),
             error: error instanceof Error ? error.message : 'Unknown error',
           });
         }
@@ -314,12 +318,4 @@ function importWarnings(
     );
   }
   return warnings;
-}
-
-/**
- * Basic email validation
- */
-function isValidEmail(email: string): boolean {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return emailRegex.test(email);
 }
