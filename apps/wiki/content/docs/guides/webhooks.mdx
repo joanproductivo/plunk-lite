@@ -76,9 +76,9 @@ Navigate to the **Workflows** section in the dashboard and create a new workflow
 
 After the trigger, add a **Webhook** step and configure it:
 
-- **URL**: The endpoint on your server that will receive the webhook (e.g. `https://api.example.com/webhooks/plunk`)
+- **URL**: The endpoint on your server that will receive the webhook (e.g. `https://api.example.com/webhooks/plunk`). At most 2,048 characters
 - **Method**: The HTTP method to use. Defaults to `POST`, which is recommended for most use cases.
-- **Headers** (optional): Custom headers to include in the request, provided as JSON. This is useful for authentication.
+- **Headers** (optional): Custom headers to include in the request, provided as JSON. This is useful for authentication. At most 50 headers.
 
 ```json
 {
