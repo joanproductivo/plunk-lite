@@ -175,7 +175,7 @@ export class EmailVerificationService {
       }
 
       // A correction only towards a large provider: for other domains the guess is often wrong
-      // (gmail.es would become mail.es)
+      // (outlook.cat would become outlook.ca)
       return {
         valid: false,
         reasons,

@@ -89,8 +89,8 @@ describe('EmailVerificationService.verifySignup', () => {
   it('suggests a correction only towards a large provider', async () => {
     resolveMx.mockRejectedValue(dnsError('ENODATA'));
 
-    // The spell checker would say mail.es
-    expect(await EmailVerificationService.verifySignup('ana@gmail.es')).toEqual({
+    // The spell checker would say outlook.ca
+    expect(await EmailVerificationService.verifySignup('ana@outlook.cat')).toEqual({
       valid: false,
       reasons: ['Domain cannot receive email (no MX or address records)'],
     });
@@ -169,6 +169,17 @@ describe('EmailVerificationService.verifySignup', () => {
     ).mockRejectedValue(new Error('boom'));
 
     expect((await EmailVerificationService.verifySignup('ana@shop.org')).valid).toBe(true);
+  });
+
+  // POST /contacts does not check the address's shape before this. The spell checker before 1.13.0
+  // built a regular expression from the address's top-level domain: this one held the api's event
+  // loop for 8 seconds, and each extra character made it longer
+  it('checks an address whose domain reads as a regular expression at once', async () => {
+    const start = performance.now();
+
+    await EmailVerificationService.verifySignup(`x@${'c'.repeat(4000)}!.c+c+`);
+
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   it("remembers a domain's clear answer for 10 minutes, and an uncertain one for a minute", async () => {
