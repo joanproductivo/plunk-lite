@@ -55,7 +55,7 @@ import {Webhooks} from './controllers/Webhooks.js';
 import {Workflows} from './controllers/Workflows.js';
 import {Config} from './controllers/Config.js';
 import {prisma} from './database/prisma.js';
-import {ErrorCode, type FieldError, HttpException, ValidationError} from './exceptions/index.js';
+import {ErrorCode, type FieldError, fieldErrorsOf, HttpException, ValidationError} from './exceptions/index.js';
 import {
   apiRequestCleanupQueue,
   campaignStatsSweepQueue,
@@ -279,21 +279,16 @@ server.app.use((error: Error, req: Request, res: Response, _next: NextFunction) 
 
   // Handle Zod validation errors
   if (error instanceof ZodError) {
-    const fieldErrors: FieldError[] = error.errors.map(err => ({
-      field: err.path.join('.'),
-      message: err.message,
-      code: err.code,
-      received: err.code !== 'invalid_type' ? undefined : 'received' in err ? err.received : undefined,
-    }));
+    const fieldErrors = fieldErrorsOf(error);
 
     const statusCode = 422;
 
     // Create helpful suggestions based on common validation errors
     let suggestion = 'Please check the API documentation for the correct request format.';
-    if (fieldErrors.some(e => e.code === 'invalid_type')) {
+    if (error.errors.some(e => e.code === 'invalid_type')) {
       suggestion =
         'One or more fields have incorrect types. Check that strings are quoted, numbers are unquoted, and booleans are true/false.';
-    } else if (fieldErrors.some(e => e.message.includes('required'))) {
+    } else if (error.errors.some(e => e.message.includes('required'))) {
       suggestion = 'Required fields are missing. Ensure all required fields are included in your request.';
     }
 
@@ -302,7 +297,7 @@ server.app.use((error: Error, req: Request, res: Response, _next: NextFunction) 
       'Validation failed',
       {
         endpoint: `${req.method} ${req.path}`,
-        fieldCount: fieldErrors.length,
+        fieldCount: error.errors.length,
         fields: fieldErrors.map(e => e.field),
       },
       res,
@@ -316,6 +311,8 @@ server.app.use((error: Error, req: Request, res: Response, _next: NextFunction) 
         statusCode,
         requestId,
         errors: fieldErrors,
+        // Plunk Lite: how many there were, when the list is cut short
+        details: error.errors.length > fieldErrors.length ? {errorCount: error.errors.length} : undefined,
         suggestion,
       },
       timestamp: new Date().toISOString(),

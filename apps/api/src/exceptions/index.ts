@@ -1,3 +1,5 @@
+import type {ZodError} from 'zod';
+
 /**
  * Machine-readable error codes for programmatic error handling
  * These codes allow API consumers to handle specific error types reliably
@@ -57,6 +59,28 @@ export interface FieldError {
   message: string; // Human-readable error message
   code: string; // Validation error code (e.g., "invalid_email", "too_short")
   received?: unknown; // The invalid value that was provided
+}
+
+/** Plunk Lite: most field errors a validation failure lists, in its response and in the log */
+export const REPORTED_FIELD_ERRORS_MAX = 100;
+/** Plunk Lite: longest field or message listed; a message can repeat the value that failed */
+export const REPORTED_FIELD_TEXT_MAX = 200;
+
+const shortened = (text: string) =>
+  text.length > REPORTED_FIELD_TEXT_MAX ? `${text.slice(0, REPORTED_FIELD_TEXT_MAX)}…` : text;
+
+/**
+ * Plunk Lite: the first field errors of a zod failure, each field and message cut short. A body of a
+ * few MB can fail in a million places, or in a key of 100 KB, and listing it all took hundreds of
+ * MB to answer and to log; the count says how many there were.
+ */
+export function fieldErrorsOf(error: ZodError): FieldError[] {
+  return error.errors.slice(0, REPORTED_FIELD_ERRORS_MAX).map(err => ({
+    field: shortened(err.path.join('.')),
+    message: shortened(err.message),
+    code: err.code,
+    received: err.code !== 'invalid_type' ? undefined : 'received' in err ? err.received : undefined,
+  }));
 }
 
 /**
