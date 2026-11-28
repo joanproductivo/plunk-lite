@@ -283,6 +283,28 @@ describe('tool behaviour', () => {
     await close();
   });
 
+  it('says which emails got no contact for not being addresses (Plunk Lite)', async () => {
+    segmentApi({added: 1, created: 1, notFound: ['ana']});
+
+    const {client, close} = await connect(baseConfig);
+
+    const result = await client.callTool({
+      name: 'plunk_add_to_segment',
+      arguments: {
+        segmentId: '11111111-1111-4111-8111-111111111111',
+        emails: ['new@example.com', 'ana'],
+        createMissing: true,
+      },
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(JSON.stringify(result.content)).toContain(
+      'Added 1 contact(s); created 1. 1 email(s) are not valid addresses, so no contact was created for them.',
+    );
+
+    await close();
+  });
+
   it.each(['plunk_add_to_segment', 'plunk_remove_from_segment'])(
     '%s changes nothing in a segment that tracks membership until the user confirms',
     async name => {
