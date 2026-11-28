@@ -19,12 +19,22 @@ const NOT_TEXT = {
   errorCode: 'VALIDATION_ERROR',
   message: 'Invalid step configuration: headers.A: Expected string, received number',
 };
+const URL_TOO_LONG = {
+  code: 400,
+  errorCode: 'VALIDATION_ERROR',
+  message: 'Invalid step configuration: url: String must contain at most 2048 character(s)',
+};
+const NOT_A_URL = {
+  code: 400,
+  errorCode: 'VALIDATION_ERROR',
+  message: 'Invalid step configuration: url: Invalid url',
+};
 
 /**
- * Plunk Lite: a webhook step's headers are checked when it is saved. Headers that fail its schema
+ * Plunk Lite: a webhook step's URL and headers are checked when it is saved. One that fails its schema
  * would fail every run of the step; the rest of its configuration is checked when it runs.
  */
-describe('WorkflowService - the headers of a webhook step', () => {
+describe('WorkflowService - the URL and the headers of a webhook step', () => {
   const prisma = getPrismaClient();
   let projectId: string;
   let workflowId: string;
@@ -67,6 +77,41 @@ describe('WorkflowService - the headers of a webhook step', () => {
       method: 'POST',
       headers: {A: 'b'},
     });
+  });
+
+  it('refuses a URL of more than 2,048 characters, or one that is not a URL, wherever a webhook is saved', async () => {
+    const step = await add(WorkflowStepType.WEBHOOK, {url: URL});
+    const {id} = await transition();
+
+    for (const [url, refused] of [
+      [URL.padEnd(2049, 'a'), URL_TOO_LONG],
+      ['club.example.com', NOT_A_URL],
+    ] as const) {
+      const config = {url, method: 'POST', headers: {A: 'b'}};
+      await expect(add(WorkflowStepType.WEBHOOK, config)).rejects.toMatchObject(refused);
+      await expect(WorkflowService.updateStep(projectId, workflowId, step.id, {config})).rejects.toMatchObject(refused);
+      await expect(
+        WorkflowService.insertStepOnTransition(projectId, workflowId, id, {
+          type: WorkflowStepType.WEBHOOK,
+          name: 'Step',
+          config,
+        }),
+      ).rejects.toMatchObject(refused);
+    }
+
+    expect(await prisma.workflowStep.findMany({where: {workflowId, type: WorkflowStepType.WEBHOOK}})).toMatchObject([
+      {id: step.id, config: {url: URL}},
+    ]);
+  });
+
+  it('saves a URL of 2,048 characters, one with variables, and headers without a URL yet', async () => {
+    for (const config of [
+      {url: URL.padEnd(2048, 'a')},
+      {url: 'https://{{event.host}}/in/{{data.id}}'},
+      {headers: {A: 'b'}},
+    ]) {
+      expect((await add(WorkflowStepType.WEBHOOK, config)).config).toEqual(config);
+    }
   });
 
   it('refuses them before saying the workflow has runs in progress', async () => {
@@ -123,15 +168,15 @@ describe('WorkflowService - the headers of a webhook step', () => {
     ).resolves.toMatchObject({config: {url: URL, headers: {A: 'b'}}});
   });
 
-  it('checks the headers of a webhook only, and not on a change of name alone', async () => {
-    const other = await add(WorkflowStepType.UPDATE_CONTACT, {updates: {plan: 'pro'}, headers: {A: 1}});
+  it('checks a webhook only, and not on a change of name alone', async () => {
+    const other = await add(WorkflowStepType.UPDATE_CONTACT, {updates: {plan: 'pro'}, url: 'x', headers: {A: 1}});
     const step = await factories.createWorkflowStep({
       workflowId,
       type: WorkflowStepType.WEBHOOK,
-      config: {url: URL, headers: {A: 1}},
+      config: {url: 'x', headers: {A: 1}},
     });
 
-    expect(other.config).toMatchObject({headers: {A: 1}});
+    expect(other.config).toMatchObject({url: 'x', headers: {A: 1}});
     await expect(
       WorkflowService.updateStep(projectId, workflowId, step.id, {name: 'Renamed', position: {x: 10, y: 10}}),
     ).resolves.toMatchObject({name: 'Renamed'});

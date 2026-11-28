@@ -26,7 +26,7 @@ const numericHeaders = (count: number) => Object.fromEntries(Array.from({length:
 
 /**
  * A workflow whose only step after the trigger is stored straight through Prisma, as a step saved
- * before WorkflowService checked headers, or copied by duplicate, can be; with a RUNNING execution
+ * before WorkflowService checked webhooks, or copied by duplicate, can be; with a RUNNING execution
  * for the contact.
  */
 async function createRun(type: WorkflowStepType, config: Record<string, unknown>, templateId?: string) {
@@ -80,6 +80,15 @@ describe('WorkflowExecutionService - a step configuration that fails its schema'
     expect(row.error).toBe('Invalid step configuration: headers: A webhook step can have at most 50 headers');
     expect(await run.status()).toBe(WorkflowExecutionStatus.FAILED);
     expect((await run.alert())?.lastError).toBe(row.error);
+  });
+
+  it('fails a webhook with a URL of 1.9 MB without naming it', async () => {
+    const run = await createRun(WorkflowStepType.WEBHOOK, {url: URL.padEnd(1_900_000, 'a')});
+
+    const error = await run.start();
+
+    expect(error.message).toBe('Invalid step configuration: url: String must contain at most 2048 character(s)');
+    expect((await run.stepRow()).error).toBe(error.message);
   });
 
   it('lists five of 50 headers that are not text, and counts the rest', async () => {

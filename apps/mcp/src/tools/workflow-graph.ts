@@ -122,12 +122,12 @@ export interface Workflow {
 /*
  * These mirror `WorkflowStepConfigSchemas` in @plunk/shared. The API stores most
  * of a step's config without validating it (Plunk Lite: it checks a wait until a
- * date, and a webhook's headers: at most 50, all text); the executor parses the
- * rest, so a bad config surfaces as a FAILED execution for a real contact.
- * Checking here turns that into a tool error the agent can fix. The MCP package
- * is published on its own, so it carries its own copy rather than depending on
- * @plunk/shared (Plunk Lite: and leaves the cap on headers to the API). Template
- * IDs are only checked for presence; the API rejects ones outside the project.
+ * date, and a webhook's URL and headers); the executor parses the rest, so a bad
+ * config surfaces as a FAILED execution for a real contact. Checking here turns
+ * that into a tool error the agent can fix. The MCP package is published on its
+ * own, so it carries its own copy rather than depending on @plunk/shared (Plunk
+ * Lite: and leaves the caps on the URL and the headers to the API). Template IDs
+ * are only checked for presence; the API rejects ones outside the project.
  */
 
 const conditionOperator = z.enum(CONDITION_OPERATORS);
