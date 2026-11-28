@@ -8,6 +8,15 @@ import {EmailVerificationService} from '../EmailVerificationService';
 /** A DNS error as Node's resolver raises it */
 const dnsError = (code: string) => Object.assign(new Error(`queryMx ${code}`), {code});
 
+/** A domain of `length` characters, each of its labels at most 63 long as DNS allows */
+const longDomain = (length: number) => {
+  let name = 'com';
+  while (name.length < length) {
+    name = `${'a'.repeat(Math.min(63, length - name.length - 1))}.${name}`;
+  }
+  return name;
+};
+
 /** The service's private caches, reset between tests */
 const caches = EmailVerificationService as unknown as {
   disposableDomainsSet: Set<string> | null;
@@ -180,6 +189,27 @@ describe('EmailVerificationService.verifySignup', () => {
     await EmailVerificationService.verifySignup(`x@${'c'.repeat(4000)}!.c+c+`);
 
     expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  // The cache caps entries, not bytes: domains of 2 MB, kept for 10 minutes, would fill the heap
+  it('refuses a domain longer than 253 characters without asking DNS or remembering it', async () => {
+    const verdict = await EmailVerificationService.verifySignup(`ana@${longDomain(254)}`);
+
+    expect(verdict).toEqual({valid: false, reasons: ['Domain does not exist']});
+    expect(resolveMx).not.toHaveBeenCalled();
+    expect(caches.signupDomains.size).toBe(0);
+  });
+
+  it('asks DNS about a domain of 253 characters', async () => {
+    expect(await EmailVerificationService.verifySignup(`ana@${longDomain(253)}`)).toEqual({valid: true, reasons: []});
+    expect(resolveMx).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not remember a domain longer than 253 characters looked up ahead', async () => {
+    await EmailVerificationService.prefetchSignupDomains([`ana@${'c'.repeat(2_000_000)}.com`, 'luis@shop.org']);
+
+    expect([...caches.signupDomains.keys()]).toEqual(['shop.org']);
+    expect(resolveMx).toHaveBeenCalledTimes(1);
   });
 
   it("remembers a domain's clear answer for 10 minutes, and an uncertain one for a minute", async () => {

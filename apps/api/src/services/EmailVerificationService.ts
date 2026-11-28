@@ -23,6 +23,8 @@ const SIGNUP_DNS_DEADLINE_MS = 2000;
 const SIGNUP_DOMAIN_CACHE_MS = 10 * 60 * 1000;
 const SIGNUP_DOMAIN_UNCERTAIN_MS = 60 * 1000;
 const SIGNUP_DOMAIN_CACHE_MAX = 5000;
+// The longest a domain name can be written, without its final dot (RFC 1035, 255 octets on the wire)
+const DOMAIN_MAX_LENGTH = 253;
 
 // Plunk Lite: the largest mailbox providers, never refused at sign-up: a resolver that answers wrongly,
 // or a bad change to the disposable list, must not turn away most of a form's sign-ups
@@ -46,7 +48,10 @@ const NEVER_REFUSED_DOMAINS = new Set([
   'telefonica.net',
 ]);
 
-/** The domain of an address, lowercased; empty if it has none */
+/**
+ * The domain of an address, lowercased; empty if it has none. Lowercasing also copies it: a slice
+ * kept in the signup cache would otherwise keep the whole address alive
+ */
 const domainOf = (email: string) => email.split('@')[1]?.toLowerCase() ?? '';
 
 // An MX that points nowhere: the null MX of RFC 7505 ('' or '.'), or this very machine
@@ -214,6 +219,12 @@ export class EmailVerificationService {
    * one lookup a minute rather than one per sign-up.
    */
   private static async signupDomainReason(domain: string): Promise<string | null | undefined> {
+    // A longer one cannot exist. It is neither looked up nor remembered: the cache caps entries, not
+    // bytes, so a few hundred domains of 2 MB would otherwise fill the api's heap
+    if (domain.length > DOMAIN_MAX_LENGTH) {
+      return 'Domain does not exist';
+    }
+
     const cached = this.signupDomains.get(domain);
     if (cached && cached.expiresAt > Date.now()) {
       return cached.reason;
