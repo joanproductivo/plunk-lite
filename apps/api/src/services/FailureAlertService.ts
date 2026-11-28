@@ -7,6 +7,7 @@ import {DASHBOARD_URI} from '../app/constants.js';
 import {prisma} from '../database/prisma.js';
 import {redis} from '../database/redis.js';
 import {HttpException} from '../exceptions/index.js';
+import {storable} from '../utils/storable.js';
 
 import {DomainService} from './DomainService.js';
 import {sendRawEmail} from './SESService.js';
@@ -249,7 +250,8 @@ export class FailureAlertService {
     {alert = true}: {alert?: boolean} = {},
   ): Promise<boolean> {
     try {
-      const error = report.error.slice(0, ERROR_MAX);
+      // Plunk Lite: no half of an emoji left by the cut, nor a NUL: Postgres would refuse to store them
+      const error = storable(report.error.slice(0, ERROR_MAX));
       // A source reviewed since its last failure opens again: its count starts over and it gets
       // an alert again. Times are the database's, in UTC, like the rest of the row.
       const [row] = await prisma.$queryRaw<FailureRow[]>`

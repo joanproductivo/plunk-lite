@@ -19,4 +19,18 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'warn',
     },
   },
+  {
+    // Plunk Lite: a ZodError of a stored step configuration can be megabytes long (see utils/stepConfig.ts)
+    files: ['src/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.property.name=/^(parse|parseAsync)$/] > MemberExpression.callee Identifier[name='WorkflowStepConfigSchemas']",
+          message: 'Use parseStepConfig: a ZodError of a stored step configuration can be megabytes long',
+        },
+      ],
+    },
+  },
 );

@@ -2,13 +2,20 @@ import type {Workflow, WorkflowExecution, WorkflowStep, WorkflowTransition} from
 import {Prisma, StepExecutionStatus, WorkflowExecutionStatus} from '@plunk/db';
 import type {AvailableField, PaginatedResponse, WorkflowExecutionWithDetails, WorkflowWithDetails} from '@plunk/types';
 import {toPrismaJson} from '@plunk/types';
-import {canRetryStepType, dateWaitProblem, hasDateWaitShape, isDateWait} from '@plunk/shared';
+import {
+  canRetryStepType,
+  dateWaitProblem,
+  hasDateWaitShape,
+  isDateWait,
+  WorkflowStepConfigSchemas,
+} from '@plunk/shared';
 import signale from 'signale';
 
 import {prisma} from '../database/prisma.js';
-import {HttpException} from '../exceptions/index.js';
+import {ErrorCode, HttpException} from '../exceptions/index.js';
 import {LONG_TRANSACTION, POOL_WAIT_TRANSACTION} from '../utils/database.js';
 import type {ListSort} from '../utils/listSort.js';
+import {invalidStepConfig} from '../utils/stepConfig.js';
 
 import {ContactService} from './ContactService.js';
 import {DateWaits} from './DateWaits.js';
@@ -50,6 +57,22 @@ export class WorkflowService {
     const problem = dateWaitProblem(config, new Date());
     if (problem) {
       throw new HttpException(400, problem);
+    }
+  }
+
+  /**
+   * Plunk Lite: a WEBHOOK's URL and headers, when its configuration has them, must pass its schema:
+   * a URL of at most 2,048 characters, and at most 50 headers, all text. The rest of a webhook is
+   * checked when it runs (a step just added from the dashboard has an empty configuration), but a
+   * URL or headers that fail would fail every run of the step.
+   */
+  private static validateWebhook(type: WorkflowStep['type'], config: Prisma.JsonValue | undefined): void {
+    if (type !== 'WEBHOOK' || !config || typeof config !== 'object' || Array.isArray(config)) {
+      return;
+    }
+    const parsed = WorkflowStepConfigSchemas.webhook.pick({url: true, headers: true}).partial().safeParse(config);
+    if (!parsed.success) {
+      throw new HttpException(400, invalidStepConfig(parsed.error), ErrorCode.VALIDATION_ERROR);
     }
   }
 
@@ -600,6 +623,7 @@ export class WorkflowService {
 
     await this.validateStepTemplate(projectId, data.templateId);
     this.validateDateWait(data.type, data.config);
+    this.validateWebhook(data.type, data.config);
 
     // Create the new step
     const newStep = await prisma.workflowStep.create({
@@ -669,6 +693,7 @@ export class WorkflowService {
 
     // Plunk Lite: a date that cannot be waited for is a 400, before whether it may change now
     this.validateDateWait(step.type, data.config);
+    this.validateWebhook(step.type, data.config);
 
     // Check if workflow is enabled and has active executions
     if (workflow.enabled) {
@@ -1006,6 +1031,7 @@ export class WorkflowService {
 
     await this.validateStepTemplate(projectId, data.templateId);
     this.validateDateWait(data.type, data.config);
+    this.validateWebhook(data.type, data.config);
 
     return prisma.$transaction(async tx => {
       const newStep = await tx.workflowStep.create({

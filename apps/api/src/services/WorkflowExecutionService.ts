@@ -34,6 +34,7 @@ import {DASHBOARD_URI} from '../app/constants.js';
 import {POOL_WAIT_TRANSACTION} from '../utils/database.js';
 import {getDateRange, isDateString} from '../utils/dates.js';
 import {readCapped} from '../utils/readCapped.js';
+import {parseStepConfig} from '../utils/stepConfig.js';
 import {stepOutput} from '../utils/stepOutput.js';
 import {signWebhook, WEBHOOK_SIGNATURE_HEADER} from '../utils/webhookSignature.js';
 import {pickTransition, timeoutTransition} from '../utils/workflowTransitions.js';
@@ -50,6 +51,8 @@ import {
   isTransientStatus,
   toDeliveryError,
   WEBHOOK_DELIVERY_HEADER,
+  WEBHOOK_HOSTNAME_MAX,
+  WEBHOOK_REQUEST_URL_MAX,
   WEBHOOK_RETRY_DELAYS_MS,
   WEBHOOK_TIMEOUT_MS,
   WebhookTransientError,
@@ -711,7 +714,7 @@ export class WorkflowExecutionService {
     }
 
     // Parse and validate step config using schema
-    const stepConfig = WorkflowStepConfigSchemas.sendEmail.parse(config);
+    const stepConfig = parseStepConfig(WorkflowStepConfigSchemas.sendEmail, config);
     const recipientConfig = stepConfig.recipient || {type: 'CONTACT' as const};
 
     // Get contact data for variable substitution
@@ -800,8 +803,8 @@ export class WorkflowExecutionService {
   ): Promise<StepResult> {
     // Plunk Lite: a configuration with `until` is read as a wait until a date, never as a duration
     const parsed = hasDateWaitShape(config)
-      ? WorkflowStepConfigSchemas.delay.options[1].parse(config)
-      : WorkflowStepConfigSchemas.delay.parse(config);
+      ? parseStepConfig(WorkflowStepConfigSchemas.delay.options[1], config)
+      : parseStepConfig(WorkflowStepConfigSchemas.delay, config);
     if ('until' in parsed) {
       return this.executeDateWait(step, execution, stepExecution, parsed);
     }
@@ -993,7 +996,7 @@ export class WorkflowExecutionService {
     stepExecution: WorkflowStepExecution,
     config: StepConfig,
   ): Promise<StepResult> {
-    const {eventName, timeout} = WorkflowStepConfigSchemas.waitForEvent.parse(config);
+    const {eventName, timeout} = parseStepConfig(WorkflowStepConfigSchemas.waitForEvent, config);
 
     // Calculate timeout
     const timeoutDate = timeout ? new Date(Date.now() + timeout * 1000) : null;
@@ -1046,7 +1049,7 @@ export class WorkflowExecutionService {
     _stepExecution: WorkflowStepExecution | null,
     config: StepConfig,
   ): Promise<StepResult> {
-    const parsed = WorkflowStepConfigSchemas.condition.parse(config);
+    const parsed = parseStepConfig(WorkflowStepConfigSchemas.condition, config);
 
     // Get the value to evaluate
     const contact = execution.contact;
@@ -1297,6 +1300,12 @@ export class WorkflowExecutionService {
     let currentUrl = url;
 
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+      // Plunk Lite: a short URL can render megabytes of the event's data, which its errors or the
+      // step's output would carry. Before it is parsed, which would copy it all.
+      if (currentUrl.length > WEBHOOK_REQUEST_URL_MAX) {
+        throw new Error(`Webhook URL longer than ${WEBHOOK_REQUEST_URL_MAX} characters`);
+      }
+
       // Plunk Lite: a URL that cannot be parsed is reported without it: Node's error carries it whole,
       // token included, and the logs print it
       let parsed: URL;
@@ -1307,7 +1316,7 @@ export class WorkflowExecutionService {
       }
 
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-        throw new Error(`Webhook URL scheme not allowed: ${parsed.protocol}`);
+        throw new Error(`Webhook URL scheme not allowed: ${parsed.protocol.slice(0, 32)}`);
       }
 
       // WHATWG URL keeps the brackets on IPv6 literals (http://[::1]/)
@@ -1315,6 +1324,12 @@ export class WorkflowExecutionService {
         parsed.hostname.startsWith('[') && parsed.hostname.endsWith(']')
           ? parsed.hostname.slice(1, -1)
           : parsed.hostname;
+
+      // Plunk Lite: it could not be resolved, and the error would name it whole; punycode can make it
+      // several times longer than the URL it came in
+      if (hostname.length > WEBHOOK_HOSTNAME_MAX) {
+        throw new Error('Webhook URL with a host name longer than DNS allows');
+      }
 
       // An IP literal needs no resolution — validate it directly
       let address: string;
@@ -1381,7 +1396,7 @@ export class WorkflowExecutionService {
     stepExecution: WorkflowStepExecution,
     config: StepConfig,
   ): Promise<StepResult> {
-    const {url, method, headers, body} = WorkflowStepConfigSchemas.webhook.parse(config);
+    const {url, method, headers, body} = parseStepConfig(WorkflowStepConfigSchemas.webhook, config);
 
     // Prepare webhook payload
     const contact = execution.contact;
@@ -1640,7 +1655,7 @@ export class WorkflowExecutionService {
     _stepExecution: WorkflowStepExecution,
     config: StepConfig,
   ): Promise<StepResult> {
-    const {updates, subscriptionAction, segments} = WorkflowStepConfigSchemas.updateContact.parse(config);
+    const {updates, subscriptionAction, segments} = parseStepConfig(WorkflowStepConfigSchemas.updateContact, config);
 
     const contact = execution.contact;
     const currentData =
