@@ -640,6 +640,36 @@ describe('processContactImport: existing contacts and edge rows', () => {
     );
   const contactNamed = (email: string) => prisma.contact.findFirstOrThrow({where: {projectId, email}});
 
+  it('refuses a cell without the shape of an address, and reports it cut to an address', async () => {
+    const long = `${'a'.repeat(249)}@x.com`;
+    // Quadratic for the pattern the import used: about 5 s on its own
+    const adversarial = `a@${'b.'.repeat(60_000)} x`;
+
+    const result = await runImport(
+      ['email', long, `"${adversarial}"`, '<ana@x.com>', '"a,b@x.com"', 'ok@example.test'].join('\n'),
+    );
+
+    expect(result.successCount).toBe(1);
+    expect(result.failureCount).toBe(4);
+    expect(result.errors.map(error => error.error)).toEqual(Array(4).fill('Invalid email format'));
+    expect(result.errors.every(error => error.email.length <= 254)).toBe(true);
+    expect(await prisma.contact.findMany({where: {projectId}, select: {email: true}})).toEqual([
+      {email: 'ok@example.test'},
+    ]);
+  });
+
+  it('reports a row that fails for another reason with its email cut to an address', async () => {
+    // Thousands of apostrophes overflow the stack while the row's cells are unescaped
+    const result = await runImport(`email,note\n${'a'.repeat(1000)}@x.com,${"'".repeat(30_000)}x`);
+
+    expect(result.failureCount).toBe(1);
+    expect(result.errors).toHaveLength(1);
+    // Failed in the catch, not at the shape check, which cuts the email too. Once the cells no longer
+    // overflow the stack, this row has to fail there some other way
+    expect(result.errors[0]?.error).not.toBe('Invalid email format');
+    expect(result.errors[0]?.email).toBe('a'.repeat(254));
+  });
+
   it('treats a contact created after the existence check as existing', async () => {
     const optedOut = await factories.createContact({projectId, email: 'race@example.test', subscribed: false});
     // As if another import or the API created the contact between the check and the write

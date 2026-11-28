@@ -43,6 +43,32 @@ const storableText = (text: string) => !text.includes('\u0000') && !LONE_SURROGA
 /** Plunk Lite: a /v1/send recipient's name, saved in the contact's data, so one Postgres can store */
 const recipientName = z.string().refine(text => storableText(text), 'Name contains invalid characters');
 
+/** Plunk Lite: the longest address SMTP can carry (RFC 5321: a path of 256 octets, less its brackets) */
+export const EMAIL_ADDRESS_MAX = 254;
+
+// What an address may hold: printable ASCII but for the specials of RFC 5322, so spaces, control
+// characters, invisible ones and lookalikes from other scripts are all left out. SES cannot deliver
+// to a non-ASCII local part (it has no SMTPUTF8), nor to a domain not written in punycode. It looks
+// at one character at a time, without repetition, so the check takes linear time whatever the length.
+const NOT_IN_ADDRESS = /[^\x21-\x7e]|["(),:;<>[\]\\]/;
+
+/**
+ * Plunk Lite: whether a text has the shape of an email address Plunk Lite can send to -- ASCII, one
+ * @ after something, and a dot in the domain with something on each side -- for the paths that
+ * create contacts without zod's `.email()`: the contacts API, imports and segments. Pass it the
+ * address as stored (`normalizeEmail`).
+ */
+export function hasEmailShape(email: string): boolean {
+  if (email.length > EMAIL_ADDRESS_MAX || NOT_IN_ADDRESS.test(email)) {
+    return false;
+  }
+  const at = email.indexOf('@');
+  if (at <= 0 || at !== email.lastIndexOf('@')) {
+    return false;
+  }
+  return email.slice(at + 2, -1).includes('.');
+}
+
 /**
  * Plunk Lite: a JSON value whose depth and size are checked before `jsonSchema` walks it. That
  * walk is recursive, so a payload nested thousands of levels deep would overflow the stack and
@@ -98,7 +124,8 @@ export function boundedArray<T extends z.ZodTypeAny>(
 }
 
 const uuid = z.string().uuid();
-const email = z.string().email();
+// Plunk Lite: no longer than SMTP can carry. Also checked when sending (DomainService, SEND_EMAIL steps)
+const email = z.string().email().max(EMAIL_ADDRESS_MAX);
 
 export const UtilitySchemas = {
   id: z.object({
@@ -132,9 +159,7 @@ export const UtilitySchemas = {
 
 export const AuthenticationSchemas = {
   login: z.object({
-    // The longest a deliverable address can be (RFC 5321): the login is public, and an address
-    // of any length was taken as is
-    email: email.max(254),
+    email,
     password: z.string().min(6),
   }),
   signup: z.object({
@@ -145,8 +170,7 @@ export const AuthenticationSchemas = {
     token: z.string().length(64, 'Invalid verification token'),
   }),
   requestPasswordReset: z.object({
-    // Public, like the login: no longer than a deliverable address
-    email: email.max(254),
+    email,
   }),
   resetPassword: z.object({
     token: z.string().length(64, 'Invalid reset token'),

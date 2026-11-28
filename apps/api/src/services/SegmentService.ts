@@ -1,4 +1,5 @@
 import {type CampaignStatus, type Contact, Prisma, type Segment} from '@plunk/db';
+import {hasEmailShape} from '@plunk/shared';
 import type {FilterCondition, FilterGroup, PaginatedResponse, SegmentFilter, SegmentType} from '@plunk/types';
 import {fromPrismaJson, toPrismaJson} from '@plunk/types';
 import signale from 'signale';
@@ -669,7 +670,9 @@ export class SegmentService {
   /**
    * Add contacts to a static segment by email. Contacts already in it re-enter it
    * (see SegmentMembershipService); entry events are fired in the background. Plunk Lite: with
-   * `createMissing`, the contacts created for addresses that had none are unsubscribed.
+   * `createMissing`, the contacts created for addresses that had none are unsubscribed, and only an
+   * address with an address's shape (`hasEmailShape`) gets one; the others stay in `notFound`.
+   * Matching takes any stored address, as imports took addresses of other shapes before.
    */
   public static async addContacts(
     projectId: string,
@@ -695,14 +698,17 @@ export class SegmentService {
     let foundEmails = new Set(contacts.map(c => c.email));
     const missing = normalizedEmails.filter(e => !foundEmails.has(e));
 
+    // Plunk Lite: no contact for an address without an address's shape; it stays in notFound
+    const creatable = createMissing ? missing.filter(email => hasEmailShape(email)) : [];
+
     let created = 0;
-    if (createMissing && missing.length > 0) {
+    if (creatable.length > 0) {
       // Plunk Lite: created unsubscribed -- adding an address to a segment is not a sign-up
       await prisma.contact.createMany({
-        data: missing.map(email => ({projectId, email, subscribed: false})),
+        data: creatable.map(email => ({projectId, email, subscribed: false})),
         skipDuplicates: true,
       });
-      created = missing.length;
+      created = creatable.length;
       // Re-fetch to include newly created contacts
       contacts = await prisma.contact.findMany({
         where: {projectId, email: {in: normalizedEmails}},

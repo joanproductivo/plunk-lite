@@ -4,7 +4,7 @@ import {Button, Input, Popover, PopoverContent, PopoverTrigger} from '@plunk/ui'
 import {Check, ChevronsUpDown, ClipboardList, Loader2, MailCheck, MailX, Search, Sparkles, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import useSWR from 'swr';
-import {ContactSchemas} from '@plunk/shared';
+import {ContactSchemas, hasEmailShape} from '@plunk/shared';
 import {network} from '../lib/network';
 
 type Mode = 'search' | 'paste';
@@ -26,11 +26,12 @@ interface ContactPickerProps {
 
 const CHIP_LIMIT = 8;
 
-function parseEmails(raw: string): string[] {
+// Plunk Lite: the addresses the API would create a contact for, so a pasted one shown as new is created
+export function parseEmails(raw: string): string[] {
   return raw
     .split(/[\n,;]+/)
     .map(s => s.trim().toLowerCase())
-    .filter(s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
+    .filter(hasEmailShape);
 }
 
 export function ContactPicker({

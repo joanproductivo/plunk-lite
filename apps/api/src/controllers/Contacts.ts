@@ -25,6 +25,7 @@ import {QueueService} from '../services/QueueService.js';
 import {BULK_SEGMENT_ACTION, SegmentMembershipService} from '../services/SegmentMembershipService.js';
 import {SuppressionService} from '../services/SuppressionService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
+import {isContactAddress} from '../utils/emailAddress.js';
 
 // Configure multer for file uploads (memory storage)
 const upload = multer({
@@ -243,9 +244,10 @@ export class Contacts {
    * POST /contacts
    * Create or update a contact (upsert). A suppressed address is never subscribed: from a dashboard
    * session the request is refused (409), from an API key the contact stays unsubscribed and
-   * `_meta.suppressed` says why. A new contact whose address takes no email is refused (422,
-   * Plunk Lite). With the double opt-in on (Plunk Lite), a sign-up from an API key waits for the
-   * contact to confirm, and `_meta.pendingConfirmation` says so; the dashboard's form subscribes.
+   * `_meta.suppressed` says why. An address without an address's shape (see `hasEmailShape`), and a
+   * new contact whose address takes no email, are refused (422 `INVALID_EMAIL`, Plunk Lite). With
+   * the double opt-in on (Plunk Lite), a sign-up from an API key waits for the contact to confirm,
+   * and `_meta.pendingConfirmation` says so; the dashboard's form subscribes.
    * Plunk Lite: only `subscribed: true` subscribes. Without it a new contact is created unsubscribed
    * and an existing one keeps its state, so saving fields on a contact is never a sign-up.
    */
@@ -263,6 +265,10 @@ export class Contacts {
     }
     if (!isSubscriptionChoice(subscribed)) {
       return res.status(400).json({error: SUBSCRIBED_NOT_BOOLEAN});
+    }
+    // Plunk Lite: an address's shape, checked before any lookup (the domain's, in verifySignup, included)
+    if (!isContactAddress(email)) {
+      throw ContactService.invalidEmailAddress();
     }
 
     // Check if contact exists before upserting
@@ -295,7 +301,8 @@ export class Contacts {
 
   /**
    * PATCH /contacts/:id
-   * Update a contact
+   * Update a contact. Plunk Lite: a new address without an address's shape is refused (422
+   * `INVALID_EMAIL`); the stored one is not checked, and `null` leaves it alone.
    */
   @Patch(':id')
   @Middleware([requireAuth, requireEmailVerified, contactWriteRateLimit])
@@ -303,8 +310,9 @@ export class Contacts {
   public async update(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     const contactId = req.params.id;
-    const {email, data} = req.body;
-    // Plunk Lite: `null` leaves the subscription as it is, like leaving the field out
+    const {data} = req.body;
+    // Plunk Lite: `null` leaves the address and the subscription as they are, like leaving them out
+    const email = req.body.email ?? undefined;
     const subscribed = req.body.subscribed ?? undefined;
 
     if (!contactId) {
@@ -312,6 +320,9 @@ export class Contacts {
     }
     if (!isSubscriptionChoice(subscribed)) {
       return res.status(400).json({error: SUBSCRIBED_NOT_BOOLEAN});
+    }
+    if (email !== undefined && typeof email !== 'string') {
+      throw ContactService.invalidEmailAddress();
     }
 
     const contact = await ContactService.update(auth.projectId!, contactId, {email, data, subscribed});

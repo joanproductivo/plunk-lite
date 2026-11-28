@@ -1,4 +1,5 @@
 import {type Contact, EmailStatus, Prisma} from '@plunk/db';
+import {EMAIL_ADDRESS_MAX, hasEmailShape} from '@plunk/shared';
 import type {
   BulkContactActionSelector,
   ContactListFilter,
@@ -357,10 +358,20 @@ export class ContactService {
     // First verify contact exists and belongs to project
     const existing = await this.get(projectId, contactId);
 
+    const finalEmail = data.email !== undefined ? ContactService.normalizeEmail(data.email) : existing.email;
+    // Plunk Lite: a new address needs an address's shape; the stored one is not checked, sent back
+    // unchanged or left out
+    if (
+      data.email !== undefined &&
+      finalEmail !== ContactService.normalizeEmail(existing.email) &&
+      !hasEmailShape(finalEmail)
+    ) {
+      throw ContactService.invalidEmailAddress();
+    }
+
     // An update that subscribes a suppressed address -- turning the subscription on, or moving a
     // subscribed contact to that address -- is refused: this is the explicit path (the contact
     // page, the API's and MCP's update). Saving only data on a contact is never refused.
-    const finalEmail = data.email !== undefined ? ContactService.normalizeEmail(data.email) : existing.email;
     const subscribes = data.subscribed === true && !existing.subscribed;
     const movesSubscribed = finalEmail !== existing.email && (data.subscribed ?? existing.subscribed);
     if (subscribes || movesSubscribed) {
@@ -658,6 +669,16 @@ export class ContactService {
         `contact.subscribed of contact ${contactId}`,
       );
     }
+  }
+
+  /** Plunk Lite: the refusal of an address without an address's shape (422, as for one that takes no email) */
+  public static invalidEmailAddress(): HttpException {
+    return new HttpException(
+      422,
+      `Invalid email address: it must be one name@domain.tld in ASCII (an international domain in punycode, xn--), without spaces or any of "(),:;<>[]\\, at most ${EMAIL_ADDRESS_MAX} characters.`,
+      ErrorCode.INVALID_EMAIL,
+      {reasons: ['Invalid email format']},
+    );
   }
 
   /** Plunk Lite: refuse, with the reasons and any likely correction, an address that takes no email */

@@ -177,7 +177,8 @@ export class Segments {
   /**
    * POST /segments/:id/members
    * Add contacts to a static segment by email. Plunk Lite: `createMissing` creates the missing ones
-   * unsubscribed; joining a segment never subscribes anyone.
+   * unsubscribed, if they have an address's shape (the others come back in `notFound`); joining a
+   * segment never subscribes anyone.
    */
   @Post(':id/members')
   @Middleware([requireAuth, requireEmailVerified, contactWriteRateLimit])

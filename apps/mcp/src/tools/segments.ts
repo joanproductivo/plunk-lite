@@ -124,11 +124,14 @@ export function registerSegmentTools(ctx: ToolContext, client: PlunkClient): voi
       description: [
         '**Purpose:** Add contacts to a STATIC segment by email. With `createMissing`, contacts that do',
         'not exist yet are created first, unsubscribed: joining a segment never subscribes anyone (Plunk Lite).',
+        'Only an email with the shape of an address (ASCII, one @, a dot in the domain, no spaces and none of',
+        '"(),:;<>[]\\, at most 254 characters) gets a contact.',
         '',
         '**NOT for:** DYNAMIC segments — their filter decides who is in them, and the API refuses.',
         '',
         '**Returns:** `added` (contacts that entered, including current members, who re-enter), `created`',
-        '(contacts created first) and `notFound` (emails with no contact, when `createMissing` is false).',
+        '(contacts created first) and `notFound` (emails left with no contact: without `createMissing`, those',
+        'that do not exist; with it, those without the shape of an address).',
         '',
         '**Side effects:** When the segment tracks membership, each contact added fires',
         '`segment.<slug>.entry` — also a current member, which counts as a new entry — and that can start',
@@ -142,7 +145,9 @@ export function registerSegmentTools(ctx: ToolContext, client: PlunkClient): voi
         createMissing: z
           .boolean()
           .default(false)
-          .describe('Create contacts, unsubscribed, for emails that do not exist yet.'),
+          .describe(
+            'Create contacts, unsubscribed, for emails that do not exist yet and have the shape of an address.',
+          ),
       }),
       annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true},
     },
@@ -164,10 +169,13 @@ export function registerSegmentTools(ctx: ToolContext, client: PlunkClient): voi
           body,
         });
 
+        // Plunk Lite: with createMissing, what is left without a contact has no address's shape
         const notFound =
-          result.notFound.length > 0
-            ? ` ${result.notFound.length} email(s) have no contact; pass createMissing: true to create them.`
-            : '';
+          result.notFound.length === 0
+            ? ''
+            : body.createMissing
+              ? ` ${result.notFound.length} email(s) are not valid addresses, so no contact was created for them.`
+              : ` ${result.notFound.length} email(s) have no contact; pass createMissing: true to create them.`;
         return jsonResult(`Added ${result.added} contact(s); created ${result.created}.${notFound}`, result);
       }),
   );

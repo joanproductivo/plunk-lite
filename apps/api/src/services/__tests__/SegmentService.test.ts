@@ -759,5 +759,23 @@ describe('SegmentService', () => {
       const created = await prisma.contact.findMany({where: {projectId}});
       expect(created).toHaveLength(1);
     });
+
+    it('creates no contact for an address without the shape of one, but adds an existing one (Plunk Lite)', async () => {
+      const legacy = await factories.createContact({projectId, email: 'legacy'});
+      const segment = await createStaticSegment();
+
+      const result = await SegmentService.addContacts(
+        projectId,
+        segment.id,
+        ['ana', 'a,b@x.com', 'ok@example.com', 'legacy'],
+        true,
+      );
+
+      expect(result).toMatchObject({added: 2, created: 1, notFound: ['ana', 'a,b@x.com']});
+      const contacts = await prisma.contact.findMany({where: {projectId}, select: {email: true}});
+      expect(contacts.map(c => c.email).sort()).toEqual(['legacy', 'ok@example.com']);
+      const members = await prisma.segmentMembership.findMany({where: {segmentId: segment.id}});
+      expect(members.map(m => m.contactId)).toContain(legacy.id);
+    });
   });
 });
