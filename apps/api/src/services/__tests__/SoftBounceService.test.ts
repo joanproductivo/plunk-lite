@@ -283,6 +283,27 @@ describe('SoftBounceService', () => {
     expect((await run())?.reason).toBe('SOFT_BOUNCE');
   });
 
+  it('counts neither the suppressions nor the lifts of another project in the brake', async () => {
+    const {project: other} = await factories.createUserWithProject();
+    await prisma.plunkLiteSuppression.createMany({
+      data: Array.from({length: 20}, (_, i) => ({
+        projectId: other.id,
+        email: `gone${i}@example.com`,
+        reason: 'SOFT_BOUNCE',
+      })),
+    });
+    await prisma.event.createMany({
+      data: Array.from({length: 20}, () => ({
+        projectId: other.id,
+        name: 'contact.suppression_lifted',
+        data: {reason: 'SOFT_BOUNCE'},
+      })),
+    });
+    await fiveOverAWeek();
+
+    expect((await run())?.reason).toBe('SOFT_BOUNCE');
+  });
+
   it('keeps holding back when the suppressions of the week are lifted', async () => {
     const gone = Array.from({length: 20}, (_, i) => `gone${i}@example.com`);
     await prisma.contact.createMany({data: gone.map(email => ({projectId, email}))});
