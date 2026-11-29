@@ -488,11 +488,12 @@ export class FailureAlertService {
   }
 
   /**
-   * So many addresses suppressed for temporary bounces in a week that the next wait, as it looks
-   * like a provider refusing the sender, not that many dead mailboxes. Once a day: every further
-   * bounce that reaches the cut comes here.
+   * So many addresses suppressed for temporary bounces in a week that the next wait, as it may be
+   * a provider refusing the sender. Full mailboxes have a higher limit, and the text gives both, so
+   * it holds whichever was reached, both early enough that the banner does not cut them off. Once a
+   * day: every further bounce that reaches the cut comes here.
    */
-  public static async recordSoftBounceBrake(projectId: string, suppressed: number): Promise<void> {
+  public static async recordSoftBounceBrake(projectId: string, limit: number, fullMailboxLimit: number): Promise<void> {
     const key = SOFT_BOUNCE_BRAKE_KEY(projectId);
     try {
       if (await redis.get(key)) {
@@ -506,7 +507,7 @@ export class FailureAlertService {
     const alerting = await this.record(projectId, {
       sourceKey: 'brake:soft_bounce_hold',
       label: 'Temporary bounces',
-      error: `${suppressed} contacts were suppressed for repeated temporary bounces in 7 days, so no more are until the count drops (removing a suppression does not lower it). A provider may be refusing your emails: check your sending reputation, and any suppressions that look wrong in Contacts.`,
+      error: `${limit} or more temporary-bounce suppressions in 7 days: any more wait, except full mailboxes, up to ${fullMailboxLimit}. Those are contacts neither subscribed nor snoozed whose mailbox was full every time and who never received anything from this project. It lasts until the count drops (removing a suppression does not lower it). A provider may be refusing your emails: check your sending reputation, and any suppressions that look wrong in Contacts.`,
     });
     // Only once an alert goes out, as with reputation: until then, the next one records it again
     if (alerting) {
