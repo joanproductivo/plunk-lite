@@ -283,6 +283,27 @@ describe('SoftBounceService', () => {
     expect((await run())?.reason).toBe('SOFT_BOUNCE');
   });
 
+  it('counts neither the suppressions nor the lifts of another project in the brake', async () => {
+    const {project: other} = await factories.createUserWithProject();
+    await prisma.plunkLiteSuppression.createMany({
+      data: Array.from({length: 20}, (_, i) => ({
+        projectId: other.id,
+        email: `gone${i}@example.com`,
+        reason: 'SOFT_BOUNCE',
+      })),
+    });
+    await prisma.event.createMany({
+      data: Array.from({length: 20}, () => ({
+        projectId: other.id,
+        name: 'contact.suppression_lifted',
+        data: {reason: 'SOFT_BOUNCE'},
+      })),
+    });
+    await fiveOverAWeek();
+
+    expect((await run())?.reason).toBe('SOFT_BOUNCE');
+  });
+
   it('keeps holding back when the suppressions of the week are lifted', async () => {
     const gone = Array.from({length: 20}, (_, i) => `gone${i}@example.com`);
     await prisma.contact.createMany({data: gone.map(email => ({projectId, email}))});
@@ -316,6 +337,146 @@ describe('SoftBounceService', () => {
     await fiveOverAWeek();
 
     expect((await run())?.reason).toBe('SOFT_BOUNCE');
+  });
+
+  describe('the higher limit of full mailboxes', () => {
+    /** Suppressions of the week, or of some days ago */
+    const suppressed = (count: number, daysAgo = 0) =>
+      prisma.plunkLiteSuppression.createMany({
+        data: Array.from({length: count}, (_, i) => ({
+          projectId,
+          email: `gone${i}@example.com`,
+          reason: 'SOFT_BOUNCE',
+          createdAt: new Date(Date.now() - daysAgo * DAY),
+        })),
+      });
+
+    /** Runs it, and says whether it suppressed or the brake held it: null alone may be neither */
+    const outcome = async () => {
+      const brake = vi.spyOn(FailureAlertService, 'recordSoftBounceBrake').mockResolvedValue();
+      const suppression = await run();
+      const held = brake.mock.calls.length > 0;
+      brake.mockRestore();
+      return suppression ? 'suppressed' : held ? 'held' : 'not at the cut';
+    };
+
+    beforeEach(async () => {
+      await prisma.contact.update({where: {id: contact.id}, data: {subscribed: false}});
+    });
+
+    it.each([
+      [20, 'suppressed'],
+      [199, 'suppressed'],
+      [200, 'held'],
+    ])('with %i suppressions in the week, a full mailbox is %s', async (count, expected) => {
+      await suppressed(count);
+      await fiveOverAWeek();
+      expect(await outcome()).toBe(expected);
+    });
+
+    it('counts only the last 7 days', async () => {
+      await suppressed(200, 8);
+      await fiveOverAWeek();
+      expect(await outcome()).toBe('suppressed');
+    });
+
+    it('counts the lifted ones', async () => {
+      // Without a contact: lifted for this one, they would start its count again
+      await prisma.event.createMany({
+        data: Array.from({length: 200}, () => ({
+          projectId,
+          name: 'contact.suppression_lifted',
+          data: {reason: 'SOFT_BOUNCE'},
+        })),
+      });
+      await fiveOverAWeek();
+      expect(await outcome()).toBe('held');
+    });
+
+    it.each([
+      ['subscribed', {subscribed: true}],
+      ['snoozed', {subscribed: false, snoozedUntil: new Date(Date.now() + DAY)}],
+    ])('is not for a %s contact', async (_, data) => {
+      await prisma.contact.update({where: {id: contact.id}, data});
+      await suppressed(20);
+      await fiveOverAWeek();
+      expect(await outcome()).toBe('held');
+    });
+
+    it.each([
+      ['General, the oldest', 'General', 9],
+      ['General, the latest', 'General', 0.1],
+      ['about the content', 'ContentRejected', 3],
+      // Empty, not undefined, which would take the default of the helper
+      ['without a subtype', '', 3],
+    ])('is not for a mailbox with another kind of bounce: %s', async (_, subType, daysAgo) => {
+      await suppressed(20);
+      await fiveOverAWeek();
+      await softBounce(daysAgo, {subType});
+      expect(await outcome()).toBe('held');
+    });
+
+    it.each(['deliveredAt', 'openedAt', 'clickedAt'] as const)(
+      'is not for a contact with %s, however old',
+      async field => {
+        await suppressed(20);
+        const {id} = await factories.createEmail({projectId, contactId: contact.id});
+        await prisma.email.update({where: {id}, data: {[field]: new Date(Date.now() - 30 * DAY)}});
+        await fiveOverAWeek();
+        expect(await outcome()).toBe('held');
+      },
+    );
+
+    it('is not lost to a bounce of another address', async () => {
+      await suppressed(20);
+      await fiveOverAWeek();
+      await softBounce(3, {subType: 'General', address: 'former@example.com'});
+      expect(await outcome()).toBe('suppressed');
+    });
+
+    it('is not lost to a bounce from before the count started again', async () => {
+      await suppressed(20);
+      await softBounce(12, {subType: 'General'});
+      await prisma.event.create({
+        data: {
+          projectId,
+          contactId: contact.id,
+          name: 'contact.suppression_lifted',
+          data: {reason: 'BOUNCE'},
+          createdAt: new Date(Date.now() - 10 * DAY),
+        },
+      });
+      await fiveOverAWeek();
+      expect(await outcome()).toBe('suppressed');
+    });
+
+    it('is not lost to an inbound email from the contact', async () => {
+      await suppressed(20);
+      const {id} = await factories.createEmail({projectId, contactId: contact.id, sourceType: EmailSourceType.INBOUND});
+      await prisma.email.update({where: {id}, data: {deliveredAt: new Date(Date.now() - 30 * DAY)}});
+      await fiveOverAWeek();
+      expect(await outcome()).toBe('suppressed');
+    });
+
+    it('holds General back once full mailboxes took the count past 20', async () => {
+      await suppressed(94);
+      for (const daysAgo of [8, 6, 4, 2, 1]) {
+        await softBounce(daysAgo, {subType: 'General'});
+      }
+      expect(await outcome()).toBe('held');
+    });
+
+    it('gives both limits in the alert, where the banner does not cut it', async () => {
+      await suppressed(200);
+      await fiveOverAWeek();
+      const record = vi.spyOn(FailureAlertService, 'record').mockResolvedValue(true);
+
+      await run();
+
+      const shown = record.mock.calls[0]?.[1].error.slice(0, 139);
+      expect(shown).toMatch(/^20 or more .* except full mailboxes, up to 200\./);
+      record.mockRestore();
+    });
   });
 
   describe('SuppressionService with the new reason', () => {
