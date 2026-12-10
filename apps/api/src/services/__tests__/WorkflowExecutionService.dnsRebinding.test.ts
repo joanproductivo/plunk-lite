@@ -3,10 +3,22 @@ import http from 'node:http';
 import net from 'node:net';
 import type {AddressInfo} from 'node:net';
 
-import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
+import {StepExecutionStatus, WorkflowExecutionStatus, WorkflowStepType} from '@plunk/db';
+import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {factories, getPrismaClient} from '../../../../../test/helpers';
 import {WebhookTransientError} from '../WebhookDelivery.js';
 import {WorkflowExecutionService} from '../WorkflowExecutionService.js';
+
+vi.mock('../QueueService.js', () => ({
+  QueueService: {
+    queueWithoutWaiting: vi.fn(async (add: Promise<unknown>) => {
+      await add.catch(() => undefined);
+    }),
+    queueWebhookRetry: vi.fn(async () => ({id: 'mock-retry'})),
+    queueEmail: vi.fn(async () => ({id: 'mock-email-job-id'})),
+  },
+}));
 
 /**
  * DNS rebinding (GHSA-vgpm-vj5m-fxj9): the hostname must be resolved once, and
@@ -26,10 +38,13 @@ describe('WorkflowExecutionService webhook DNS rebinding', () => {
   let server: http.Server;
   let port: number;
   let requests = 0;
+  // Every User-Agent header of each request, as sent: Node keeps only the first of two
+  let userAgents: string[][] = [];
 
   beforeAll(async () => {
-    server = http.createServer((_req, res) => {
+    server = http.createServer((req, res) => {
       requests++;
+      userAgents.push(req.rawHeaders.filter((_, i, raw) => i % 2 === 1 && raw[i - 1]!.toLowerCase() === 'user-agent'));
       res.end('FIXTURE');
     });
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -43,6 +58,7 @@ describe('WorkflowExecutionService webhook DNS rebinding', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     requests = 0;
+    userAgents = [];
   });
 
   const treatLoopbackAsPublic = () => {
@@ -160,5 +176,71 @@ describe('WorkflowExecutionService webhook DNS rebinding', () => {
     expect(options.lookup).toBeTypeOf('function');
     expect(options).not.toHaveProperty('autoSelectFamily');
     expect(options).not.toHaveProperty('autoSelectFamilyAttemptTimeout');
+  });
+
+  // Plunk Lite: a whole step, as a workflow runs it, through undici's fetch and the agent's lookup
+  describe('a webhook step', () => {
+    const prisma = getPrismaClient();
+    let projectId: string;
+    let contactId: string;
+
+    beforeEach(async () => {
+      const {project} = await factories.createUserWithProject();
+      projectId = project.id;
+      contactId = (await factories.createContact({projectId, email: 'ana@example.net'})).id;
+    });
+
+    /** TRIGGER → WEBHOOK, run from the trigger; what it threw, if anything, and the webhook's step */
+    async function runStep(config: Record<string, unknown>) {
+      const workflow = await factories.createWorkflow({projectId, name: 'Notify the club', enabled: true});
+      const trigger = await prisma.workflowStep.findFirstOrThrow({
+        where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
+      });
+      const webhook = await factories.createWorkflowStep({
+        workflowId: workflow.id,
+        type: WorkflowStepType.WEBHOOK,
+        config,
+      });
+      await prisma.workflowTransition.create({data: {fromStepId: trigger.id, toStepId: webhook.id}});
+      const execution = await prisma.workflowExecution.create({
+        data: {workflowId: workflow.id, contactId, status: WorkflowExecutionStatus.RUNNING, currentStepId: trigger.id},
+      });
+      const thrown = await WorkflowExecutionService.processStepExecution(execution.id, trigger.id).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      const step = await prisma.workflowStepExecution.findFirstOrThrow({
+        where: {executionId: execution.id, stepId: webhook.id},
+      });
+      return {thrown, step};
+    }
+
+    it('fails, naming only the address, when its host resolves to an internal one, and sends nothing', async () => {
+      // The fixture's own address, so that a request let through would be counted
+      answer([{address: '127.0.0.1', family: 4}]);
+
+      const {thrown, step} = await runStep({url: `http://internal-step.test:${port}/in/TOKEN`, method: 'POST'});
+
+      const blocked = 'Webhook URL resolves to a private/internal IP address: 127.0.0.1';
+      expect((thrown as Error).message).toBe(blocked);
+      expect(step).toMatchObject({status: StepExecutionStatus.FAILED, error: blocked});
+      expect(requests).toBe(0);
+    });
+
+    it('says it is node, as before undici, unless the step names its own User-Agent in any case', async () => {
+      treatLoopbackAsPublic();
+      answer([{address: '127.0.0.1', family: 4}], [{address: '127.0.0.1', family: 4}]);
+
+      const plain = await runStep({url: `http://agent-default.test:${port}/in`, method: 'POST'});
+      const own = await runStep({
+        url: `http://agent-own.test:${port}/in`,
+        method: 'POST',
+        headers: {'user-agent': 'Club/1.0'},
+      });
+
+      expect(plain.step.status).toBe(StepExecutionStatus.COMPLETED);
+      expect(own.step.status).toBe(StepExecutionStatus.COMPLETED);
+      expect(userAgents).toEqual([['node'], ['Club/1.0']]);
+    });
   });
 });

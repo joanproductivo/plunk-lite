@@ -586,6 +586,7 @@ If you track custom events in Plunk (e.g. `user.signup`, `order.completed`), you
 Plunk's webhook step has a few characteristics worth knowing when you build the receiving endpoint:
 
 - **Method**: defaults to `POST` with `Content-Type: application/json`. You can override the method per step.
+- **User-Agent (Plunk Lite)**: `node`, unless the step sets its own `User-Agent` header. If a firewall in front of your endpoint (a WAF, bot protection) filters by it, allow your webhook's path rather than this value.
 - **Timeout**: each request times out after **10 seconds**. Long-running endpoints should accept the request, queue the work, and return `2xx` quickly.
 - **Redirects**: up to 5 redirects are followed. Each hop is re-validated against the SSRF rules below.
 - **Public URL required**: your webhook endpoint must be reachable on the public internet. Webhooks pointed at private or internal addresses (loopback, RFC 1918 ranges, etc.) won't be delivered.

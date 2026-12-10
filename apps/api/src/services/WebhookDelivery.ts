@@ -19,6 +19,12 @@ export const WEBHOOK_HOSTNAME_MAX = 254;
 /** The header naming a delivery: the same on every attempt, for a receiver to drop repeats */
 export const WEBHOOK_DELIVERY_HEADER = 'X-Plunk-Delivery-Id';
 
+/**
+ * The User-Agent of a step that sets none: what Node's own fetch sent before the step moved to
+ * undici's (which says `undici`), so that a receiver's rules (a WAF's, say) see what they saw
+ */
+export const WEBHOOK_USER_AGENT = 'node';
+
 /** A request that failed for a reason that may pass, and is worth repeating */
 export class WebhookTransientError extends Error {}
 

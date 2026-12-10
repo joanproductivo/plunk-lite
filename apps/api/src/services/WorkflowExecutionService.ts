@@ -57,6 +57,7 @@ import {
   WEBHOOK_REQUEST_URL_MAX,
   WEBHOOK_RETRY_DELAYS_MS,
   WEBHOOK_TIMEOUT_MS,
+  WEBHOOK_USER_AGENT,
   WebhookTransientError,
 } from './WebhookDelivery.js';
 import {WebhookSigningSecrets} from './WebhookSigningSecrets.js';
@@ -1513,6 +1514,11 @@ export class WorkflowExecutionService {
         method,
         headers: {
           'Content-Type': 'application/json',
+          // Plunk Lite: spelled as Node's fetch sent it. A step's own User-Agent, in any case, replaces
+          // it instead of joining it
+          ...(stepHeaders.some(([key]) => key.toLowerCase() === 'user-agent')
+            ? {}
+            : {'user-agent': WEBHOOK_USER_AGENT}),
           ...Object.fromEntries(stepHeaders),
           // Plunk Lite: the step execution stays the same on every attempt, also one by hand. Not
           // part of the signature, which covers `<t>.<body>` as receivers verify it today.
