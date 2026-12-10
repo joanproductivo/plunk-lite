@@ -362,6 +362,8 @@ function getDetails(activity: Activity): {label: string; value: ReactNode}[] {
           : undefined,
     );
     add('Error', str(metadata.error));
+    // Plunk Lite: what the receiving server answered, which says why the address bounced
+    add('Server response', str(metadata.diagnosticCode));
   }
 
   if (type === 'email.complaint') {
@@ -371,6 +373,8 @@ function getDetails(activity: Activity): {label: string; value: ReactNode}[] {
         ? 'The recipient marked this email as spam. They had subscribed again since, so they were left subscribed; their address no longer gets email.'
         : 'The recipient marked this email as spam. The contact was unsubscribed.',
     );
+    // Plunk Lite: how the mailbox provider classified the report (abuse, fraud...), when it said
+    add('Report type', str(metadata.complaintFeedbackType));
   }
 
   // Plunk Lite: a bounce or complaint SNS could not deliver at the time, taken back from the AWS
@@ -532,7 +536,7 @@ export const ActivityItem = memo(function ActivityItem({activity, status = 'comp
               {details.map(row => (
                 <div key={row.label} className="contents">
                   <dt className="text-neutral-500">{row.label}</dt>
-                  <dd className="min-w-0 text-neutral-900">{row.value}</dd>
+                  <dd className="min-w-0 break-words text-neutral-900">{row.value}</dd>
                 </div>
               ))}
             </dl>

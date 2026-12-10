@@ -137,7 +137,7 @@ describe('ActivityService - email activity', () => {
     contactId = contact.id;
   });
 
-  async function createEmail(data: {clickedAt?: Date; bouncedAt?: Date}) {
+  async function createEmail(data: {clickedAt?: Date; bouncedAt?: Date; complainedAt?: Date}) {
     const now = new Date();
     return prisma.email.create({
       data: {
@@ -207,6 +207,59 @@ describe('ActivityService - email activity', () => {
 
     expect(data).toHaveLength(1);
     expect(data[0]?.metadata.bounceType).toBe('Permanent');
+  });
+
+  // Plunk Lite: what SES said about them, kept on their events
+  it("shows the server's answer to the bounce that suppressed, and how a complaint was classified", async () => {
+    const bounced = await createEmail({bouncedAt: new Date()});
+    await prisma.event.createMany({
+      data: [
+        {
+          projectId,
+          contactId,
+          emailId: bounced.id,
+          name: 'email.bounce',
+          data: {bounceType: 'Transient', transientBounce: true, diagnosticCode: 'smtp; 452 4.2.2 mailbox full'},
+        },
+        {
+          projectId,
+          contactId,
+          emailId: bounced.id,
+          name: 'email.bounce',
+          data: {bounceType: 'Permanent', diagnosticCode: 'smtp; 550 5.1.1 user unknown'},
+        },
+      ],
+    });
+    const complained = await createEmail({complainedAt: new Date()});
+    await prisma.event.create({
+      data: {
+        projectId,
+        contactId,
+        emailId: complained.id,
+        name: 'email.complaint',
+        data: {complaintFeedbackType: 'abuse'},
+      },
+    });
+    const unclassified = await createEmail({complainedAt: new Date()});
+    await prisma.event.create({
+      data: {
+        projectId,
+        contactId,
+        emailId: unclassified.id,
+        name: 'email.complaint',
+        data: {complaintFeedbackType: null},
+      },
+    });
+
+    const {data} = await ActivityService.getActivities(projectId, 50, undefined, [
+      ActivityType.EMAIL_BOUNCED,
+      ActivityType.EMAIL_COMPLAINT,
+    ]);
+    const metadataOf = (emailId: string) => data.find(a => a.metadata.emailId === emailId)?.metadata;
+
+    expect(metadataOf(bounced.id)?.diagnosticCode).toBe('smtp; 550 5.1.1 user unknown');
+    expect(metadataOf(complained.id)?.complaintFeedbackType).toBe('abuse');
+    expect(metadataOf(unclassified.id)?.complaintFeedbackType).toBeUndefined();
   });
 });
 

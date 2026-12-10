@@ -1,5 +1,6 @@
 import '../styles/globals.css';
 import type {AppProps} from 'next/app';
+import {Inter} from 'next/font/google';
 import {useRouter} from 'next/router';
 import React, {useEffect} from 'react';
 import {Toaster} from 'sonner';
@@ -16,6 +17,12 @@ import {addRecentPage, getFallbackLabel} from '../lib/recentPages';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import advancedFormat from 'dayjs/plugin/advancedFormat';
+
+// Self-hosted at build time by next/font, so visitors' browsers never contact Google.
+// Exposed as --font-inter on :root rather than a class, so portals (dialogs, toasts)
+// rendered outside the app tree get it too. Plunk Lite: set in WithProviders, outside
+// the guards, so that every page's HTML carries it, its loading screen included.
+const inter = Inter({subsets: ['latin'], display: 'swap'});
 
 // Configure dayjs plugins globally
 dayjs.extend(relativeTime);
@@ -111,20 +118,27 @@ function ProjectGuard({children}: {children: React.ReactNode}) {
  */
 export default function WithProviders(props: AppProps) {
   return (
-    <NuqsAdapter>
-      <SWRConfig
-        value={{
-          fetcher: (url: string) => network.fetch('GET', url),
-          shouldRetryOnError: false,
-        }}
-      >
-        <DefaultSeo titleTemplate="%s | Plunk" defaultTitle="Plunk | Email Platform Dashboard" />
+    <>
+      <style jsx global>{`
+        :root {
+          --font-inter: ${inter.style.fontFamily};
+        }
+      `}</style>
+      <NuqsAdapter>
+        <SWRConfig
+          value={{
+            fetcher: (url: string) => network.fetch('GET', url),
+            shouldRetryOnError: false,
+          }}
+        >
+          <DefaultSeo titleTemplate="%s | Plunk" defaultTitle="Plunk | Email Platform Dashboard" />
 
-        <ActiveProjectProvider>
-          <Root {...props} />
-        </ActiveProjectProvider>
-      </SWRConfig>
-    </NuqsAdapter>
+          <ActiveProjectProvider>
+            <Root {...props} />
+          </ActiveProjectProvider>
+        </SWRConfig>
+      </NuqsAdapter>
+    </>
   );
 }
 

@@ -1,9 +1,15 @@
+import type {ReadableStream} from 'node:stream/web';
+
 /**
  * Plunk Lite: read at most `maxBytes` of a response body as text, then stop reading. A body over
  * the cap is cut at the last whole character and `truncated`; the rest is never downloaded. A
  * response without a body (204, HEAD) reads as empty.
  */
-export async function readCapped(response: Response, maxBytes: number): Promise<{text: string; truncated: boolean}> {
+export async function readCapped(
+  // Its body only, so a response of undici's own fetch (the webhook step's) is taken too
+  response: {body: ReadableStream<Uint8Array> | null},
+  maxBytes: number,
+): Promise<{text: string; truncated: boolean}> {
   if (!response.body) {
     return {text: '', truncated: false};
   }

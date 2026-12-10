@@ -39,8 +39,15 @@ describe('clickSignals', () => {
   it('cleans and cuts the browser, as it comes from outside', () => {
     const {userAgent} = clickSignals({userAgent: `a\n\u0000b${'c'.repeat(200)}`}, mail) as {userAgent: string};
 
-    expect(userAgent.startsWith('abc')).toBe(true);
+    // On one line: a break is a space, any other control character goes
+    expect(userAgent.startsWith('a bc')).toBe(true);
     expect(userAgent).toHaveLength(120);
+
+    // A run of breaks of any kind, with the controls inside it, is one space, and none at the ends
+    const lines = clickSignals({userAgent: ' a\r\n\u0000\nb\u2028c\u0085\u009b '}, mail) as {userAgent: string};
+    expect(lines.userAgent).toBe('a b c');
+    // Nothing but breaks: no browser to keep
+    expect(clickSignals({userAgent: '\r\n\t'}, mail)).toEqual({});
 
     // An emoji cut in half is text the database refuses, and the event with it
     const cut = clickSignals({userAgent: `${'a'.repeat(119)}😀`}, mail) as {userAgent: string};

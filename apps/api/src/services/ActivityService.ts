@@ -61,7 +61,11 @@ interface RecoveredMark {
 interface EmailOutcome {
   link?: string;
   bounceType?: string;
+  /** Plunk Lite: what the receiving server answered to that bounce, as SES passed it on */
+  diagnosticCode?: string;
   bounceRecovered?: RecoveredMark;
+  /** Plunk Lite: how the mailbox provider classified the first complaint, when it said */
+  complaintFeedbackType?: string;
   complaintRecovered?: RecoveredMark;
 }
 
@@ -851,6 +855,7 @@ export class ActivityService {
             ...baseMetadata,
             error: email.error,
             bounceType: outcome?.bounceType,
+            diagnosticCode: outcome?.diagnosticCode,
             ...outcome?.bounceRecovered,
           },
         });
@@ -871,6 +876,7 @@ export class ActivityService {
           metadata: {
             ...baseMetadata,
             error: email.error,
+            complaintFeedbackType: outcome?.complaintFeedbackType,
             ...outcome?.complaintRecovered,
           },
         });
@@ -931,10 +937,16 @@ export class ActivityService {
       ) {
         outcome.bounceType = data.bounceType;
         outcome.bounceRecovered = recoveredFrom(data);
+        if (typeof data.diagnosticCode === 'string') {
+          outcome.diagnosticCode = data.diagnosticCode;
+        }
       }
       // The first complaint, the one that recorded `complainedAt`
       if (event.name === 'email.complaint' && !('complaintRecovered' in outcome)) {
         outcome.complaintRecovered = recoveredFrom(data);
+        if (typeof data.complaintFeedbackType === 'string') {
+          outcome.complaintFeedbackType = data.complaintFeedbackType;
+        }
       }
 
       outcomes.set(event.emailId, outcome);

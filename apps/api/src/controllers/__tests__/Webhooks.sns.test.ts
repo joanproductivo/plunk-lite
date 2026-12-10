@@ -291,6 +291,107 @@ describe('Webhooks - SES event notifications', () => {
     });
   });
 
+  /**
+   * Plunk Lite (from Plunk 2bda149c): what SES says about a bounce or a complaint, kept on its event,
+   * since nothing else keeps the notification. The receiving server's answer is what tells why an
+   * address bounced; the complaint's type, a report from the spam button from one a provider made.
+   */
+  describe('what SES says about a bounce or a complaint', () => {
+    it("keeps the receiving server's answer on a hard bounce", async () => {
+      const email = await sentEmail('ses-details-hard');
+
+      await post(
+        notification('Bounce', 'ses-details-hard', {
+          bounce: {
+            bounceType: 'Permanent',
+            bounceSubType: 'General',
+            feedbackId: 'feedback-hard',
+            bouncedRecipients: [{emailAddress: 'x@example.test', diagnosticCode: 'smtp; 550 5.1.1 user unknown'}],
+          },
+        }),
+      );
+
+      const event = await prisma.event.findFirst({where: {emailId: email.id, name: 'email.bounce'}});
+      expect(event?.data).toMatchObject({
+        bounceSubType: 'General',
+        diagnosticCode: 'smtp; 550 5.1.1 user unknown',
+        feedbackId: 'feedback-hard',
+      });
+    });
+
+    it('keeps it on a soft bounce too', async () => {
+      const email = await sentEmail('ses-details-soft');
+
+      await post(
+        notification('Bounce', 'ses-details-soft', {
+          bounce: {
+            bounceType: 'Transient',
+            bounceSubType: 'MailboxFull',
+            bouncedRecipients: [{emailAddress: 'x@example.test', diagnosticCode: 'smtp; 452 4.2.2 mailbox full'}],
+          },
+        }),
+      );
+
+      const event = await prisma.event.findFirst({where: {emailId: email.id, name: 'email.softbounce'}});
+      expect(event?.data).toMatchObject({
+        bounceSubType: 'MailboxFull',
+        diagnosticCode: 'smtp; 452 4.2.2 mailbox full',
+        feedbackId: null,
+        transientBounce: true,
+      });
+    });
+
+    it('keeps how the provider classified a complaint, and where it came from', async () => {
+      const email = await sentEmail('ses-details-complaint');
+
+      await post(
+        notification('Complaint', 'ses-details-complaint', {
+          complaint: {
+            complaintFeedbackType: 'abuse',
+            userAgent: 'Microsoft Junk Mail Reporting Program',
+            feedbackId: 'feedback-complaint',
+            arrivalDate: '2026-11-07T10:00:00.000Z',
+          },
+        }),
+      );
+
+      const event = await prisma.event.findFirst({where: {emailId: email.id, name: 'email.complaint'}});
+      expect(event?.data).toMatchObject({
+        complaintFeedbackType: 'abuse',
+        complaintSubType: null,
+        userAgent: 'Microsoft Junk Mail Reporting Program',
+        feedbackId: 'feedback-complaint',
+        arrivalDate: '2026-11-07T10:00:00.000Z',
+      });
+    });
+
+    it('keeps null for what is not text, and cleans and cuts what comes from outside', async () => {
+      const email = await sentEmail('ses-details-odd');
+
+      await post(
+        notification('Bounce', 'ses-details-odd', {
+          bounce: {
+            bounceType: 'Permanent',
+            feedbackId: 42,
+            // An answer on two lines, as Gmail's are, a lone surrogate, which Postgres refuses in the
+            // event's data, and another control character
+            bouncedRecipients: [
+              {emailAddress: 'x@example.test', diagnosticCode: `550 try\r\n550\u0000\ud800${'x'.repeat(2_000)}`},
+            ],
+          },
+        }),
+      );
+
+      const data = (await prisma.event.findFirst({where: {emailId: email.id, name: 'email.bounce'}}))?.data as {
+        diagnosticCode: string;
+        feedbackId: unknown;
+      };
+      expect(data.feedbackId).toBeNull();
+      expect(data.diagnosticCode.startsWith('550 try 550\ufffdx')).toBe(true);
+      expect(data.diagnosticCode).toHaveLength(1000);
+    });
+  });
+
   describe('campaign counters', () => {
     /**
      * The regression this suite exists for. Almost every open and click lands after the campaign

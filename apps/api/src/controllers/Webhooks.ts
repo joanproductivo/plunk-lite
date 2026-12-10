@@ -59,6 +59,7 @@ import {SuppressionService} from '../services/SuppressionService.js';
 import {isDlqReplay, UNTRUSTED_TOPIC_MESSAGE} from '../services/dlqConstants.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 import {SES_EVENT_TRANSACTION} from '../utils/database.js';
+import {storable} from '../utils/storable.js';
 
 /**
  * How much a status is allowed to outrank the one already on the row.
@@ -125,7 +126,37 @@ export function isAutomaticClick(click?: {isBotEvent?: unknown} | null, enabled 
   return enabled && click?.isBotEvent === 'Likely';
 }
 
-const CLICK_USER_AGENT_MAX = 120;
+/** Plunk Lite: longest browser or mail client name kept on an event */
+const USER_AGENT_MAX = 120;
+
+/** Plunk Lite: longest answer of the receiving server kept on a bounce */
+const DIAGNOSTIC_CODE_MAX = 1000;
+
+/** Plunk Lite: longest of the other texts SES describes a bounce or a complaint with */
+const SES_TEXT_MAX = 200;
+
+/**
+ * Plunk Lite: a text of an SES notification, as an event keeps it, or null when SES did not send
+ * one. What the recipient's side wrote comes through SES as it was: on one line (a server's answer
+ * may take several, and each run of breaks is a space), without other control characters or
+ * spaces at either end, at most `max` long, with no half emoji at the cut, and with any other lone
+ * surrogate as U+FFFD, which the database would refuse along with the whole event.
+ */
+function sesText(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  return storable(
+    value
+      // Controls first, so that one between two breaks does not part them into two spaces
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u0084\u0086-\u009f]/g, '')
+      .replace(/[\t-\r\u0085\u2028\u2029]+/g, ' ')
+      .trim()
+      .slice(0, max)
+      .replace(/[\ud800-\udbff]$/, ''),
+  );
+}
 
 /**
  * Plunk Lite: what a Click says about who made it, kept on its event: logs do not last long enough
@@ -138,16 +169,42 @@ export function clickSignals(click: unknown, mail: unknown): Record<string, unkn
   const clickedTime = typeof fields.timestamp === 'string' ? Date.parse(fields.timestamp) : NaN;
   const sentTime = typeof sentAt === 'string' ? Date.parse(sentAt) : NaN;
   const seconds = (clickedTime - sentTime) / 1000;
-  const userAgent =
-    typeof fields.userAgent === 'string'
-      ? // eslint-disable-next-line no-control-regex
-        fields.userAgent.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, CLICK_USER_AGENT_MAX).replace(/[\ud800-\udbff]$/, '')
-      : undefined;
+  const userAgent = sesText(fields.userAgent, USER_AGENT_MAX);
 
   return {
     ...(typeof fields.isBotEvent === 'string' && {isBotEvent: fields.isBotEvent.slice(0, 20)}),
     ...(Number.isFinite(seconds) && {secondsSinceSent: seconds}),
     ...(userAgent && {userAgent}),
+  };
+}
+
+/**
+ * Plunk Lite (from Plunk 2bda149c): what SES says about a bounce, the receiving server's answer and
+ * the id of the notification, which AWS support asks for. Kept on the event, since nothing else keeps
+ * the notification. Each is null when SES did not send it.
+ */
+function bounceDetails(bounce: unknown): {diagnosticCode: string | null; feedbackId: string | null} {
+  const fields = (bounce ?? {}) as {bouncedRecipients?: unknown; feedbackId?: unknown};
+  const [recipient] = Array.isArray(fields.bouncedRecipients) ? fields.bouncedRecipients : [];
+  return {
+    diagnosticCode: sesText((recipient as {diagnosticCode?: unknown} | undefined)?.diagnosticCode, DIAGNOSTIC_CODE_MAX),
+    feedbackId: sesText(fields.feedbackId, SES_TEXT_MAX),
+  };
+}
+
+/**
+ * Plunk Lite (from Plunk 2bda149c): what SES says about a complaint, how the mailbox provider
+ * classified it and the client it came from, which tell a report from the spam button apart from one
+ * the provider made. Each is null when SES did not send it, as `complaintFeedbackType` often is not.
+ */
+function complaintDetails(complaint: unknown): Record<string, string | null> {
+  const fields = (complaint ?? {}) as Record<string, unknown>;
+  return {
+    complaintFeedbackType: sesText(fields.complaintFeedbackType, SES_TEXT_MAX),
+    complaintSubType: sesText(fields.complaintSubType, SES_TEXT_MAX),
+    userAgent: sesText(fields.userAgent, USER_AGENT_MAX),
+    feedbackId: sesText(fields.feedbackId, SES_TEXT_MAX),
+    arrivalDate: sesText(fields.arrivalDate, SES_TEXT_MAX),
   };
 }
 
@@ -644,6 +701,7 @@ export class Webhooks {
               ...baseEventData,
               bounceType,
               bounceSubType,
+              ...bounceDetails(body.bounce),
               transientBounce: true,
               // Plunk Lite: what SoftBounceService counts. Only the contact's own address: not a
               // workflow's custom recipient, or the simulator, whose bounces say nothing about them
@@ -676,6 +734,7 @@ export class Webhooks {
             ...baseEventData,
             bounceType,
             bounceSubType,
+            ...bounceDetails(body.bounce),
             ...(suppression && {bouncedAt: (email.bouncedAt ?? now).toISOString()}),
           };
           break;
@@ -696,6 +755,7 @@ export class Webhooks {
 
           eventData = {
             ...baseEventData,
+            ...complaintDetails(body.complaint),
             ...(suppression && {complainedAt: (email.complainedAt ?? now).toISOString()}),
           };
           break;

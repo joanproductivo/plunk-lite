@@ -9,7 +9,11 @@ import {WorkflowExecutionService} from '../WorkflowExecutionService';
 import {WorkflowRecoveryService} from '../WorkflowRecoveryService';
 import {WorkflowService} from '../WorkflowService';
 
-vi.mock('node:dns/promises', () => ({default: {lookup: vi.fn(async () => ({address: '1.2.3.4', family: 4}))}}));
+// Webhooks go through undici's fetch; route it to the global fetch these tests replace
+vi.mock('undici', async importOriginal => ({
+  ...(await importOriginal<typeof import('undici')>()),
+  fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args),
+}));
 
 vi.mock('../QueueService', () => ({
   QueueService: {
