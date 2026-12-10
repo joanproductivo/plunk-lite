@@ -229,7 +229,9 @@ describe('WorkflowExecutionService - webhook retries', () => {
 
   it('tries again after a redirect that ends in a 503, and not after one to a private address', async () => {
     const redirectTo = (location: string) => async () => new Response(null, {status: 302, headers: {location}});
-    fetchMock.mockImplementationOnce(redirectTo('https://other.example.com/in')).mockImplementationOnce(answer(503));
+    fetchMock
+      .mockImplementationOnce(redirectTo('https://club.example.com/elsewhere'))
+      .mockImplementationOnce(answer(503));
     const first = await setup();
     await WorkflowExecutionService.processStepExecution(first.executionId, first.trigger.id);
     expect((await stepOf(first.executionId, first.webhook.id)).status).toBe(StepExecutionStatus.SCHEDULED);
