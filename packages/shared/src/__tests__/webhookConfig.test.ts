@@ -24,8 +24,40 @@ describe('the URL of a webhook step', () => {
     ]);
   });
 
-  it('takes variables in its host and its path', () => {
-    expect(parse('https://{{event.host}}/in/{{data.id}}').success).toBe(true);
+  it('takes variables after its host: in its path, its query and its fragment', () => {
+    for (const url of [
+      'https://club.example.com/in/{{data.id}}',
+      'https://club.example.com:8443/in?e={{event.id}}#{{id}}',
+      'https://club.example.com\\{{data.id}}',
+      'https://club.example.com/{% if plan %}{{plan}}{% endif %}',
+    ]) {
+      expect(parse(url).success).toBe(true);
+    }
+  });
+
+  // Plunk Lite: the event's or the contact's data would choose where the step goes
+  it('fails a variable in its scheme, user, host or port, wherever the URL parser finds them', () => {
+    for (const url of [
+      'https://{{event.host}}/in/{{data.id}}',
+      'https://club.example.com{{data.suffix}}/in',
+      'https://{{data.user}}@club.example.com/in',
+      'https://user:{{data.password}}@club.example.com/in',
+      'https:///{{event.host}}/in',
+      'https://\\{{event.host}}/in',
+      'https://\t/{{event.host}}/in',
+      'https:{{event.host}}/in',
+      'HTTPS://{{event.host}}/in',
+    ]) {
+      expect(issues(parse(url))).toEqual([
+        expect.objectContaining({path: ['url'], message: 'A webhook URL can only have variables after its host'}),
+      ]);
+    }
+  });
+
+  it('fails as not a URL a variable spelled with spaces in its host, or one in its port', () => {
+    for (const url of ['https://{{ event.host }}/in', 'https://club.example.com:{{data.port}}/in']) {
+      expect(issues(parse(url))).toEqual([expect.objectContaining({path: ['url'], message: 'Invalid url'})]);
+    }
   });
 
   it('fails one that is not a URL', () => {

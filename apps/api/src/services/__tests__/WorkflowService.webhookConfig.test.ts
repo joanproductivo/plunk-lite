@@ -29,6 +29,11 @@ const NOT_A_URL = {
   errorCode: 'VALIDATION_ERROR',
   message: 'Invalid step configuration: url: Invalid url',
 };
+const VARIABLE_ORIGIN = {
+  code: 400,
+  errorCode: 'VALIDATION_ERROR',
+  message: 'Invalid step configuration: url: A webhook URL can only have variables after its host',
+};
 
 /**
  * Plunk Lite: a webhook step's URL and headers are checked when it is saved. One that fails its schema
@@ -79,13 +84,17 @@ describe('WorkflowService - the URL and the headers of a webhook step', () => {
     });
   });
 
-  it('refuses a URL of more than 2,048 characters, or one that is not a URL, wherever a webhook is saved', async () => {
+  it('refuses a URL of more than 2,048 characters, one that is not a URL, or one with a variable before its path, wherever a webhook is saved', async () => {
     const step = await add(WorkflowStepType.WEBHOOK, {url: URL});
     const {id} = await transition();
 
     for (const [url, refused] of [
       [URL.padEnd(2049, 'a'), URL_TOO_LONG],
       ['club.example.com', NOT_A_URL],
+      // The event's or the contact's data would choose where the step goes
+      ['https://{{event.host}}/in/{{data.id}}', VARIABLE_ORIGIN],
+      ['https://club.example.com{{data.suffix}}/in', VARIABLE_ORIGIN],
+      ['https://{{data.user}}@club.example.com/in', VARIABLE_ORIGIN],
     ] as const) {
       const config = {url, method: 'POST', headers: {A: 'b'}};
       await expect(add(WorkflowStepType.WEBHOOK, config)).rejects.toMatchObject(refused);
@@ -104,10 +113,10 @@ describe('WorkflowService - the URL and the headers of a webhook step', () => {
     ]);
   });
 
-  it('saves a URL of 2,048 characters, one with variables, and headers without a URL yet', async () => {
+  it('saves a URL of 2,048 characters, one with variables after its host, and headers without a URL yet', async () => {
     for (const config of [
       {url: URL.padEnd(2048, 'a')},
-      {url: 'https://{{event.host}}/in/{{data.id}}'},
+      {url: 'https://club.example.com/in/{{data.id}}?from={{event.source}}#{{id}}'},
       {headers: {A: 'b'}},
     ]) {
       expect((await add(WorkflowStepType.WEBHOOK, config)).config).toEqual(config);

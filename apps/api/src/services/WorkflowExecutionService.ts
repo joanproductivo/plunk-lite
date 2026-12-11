@@ -50,6 +50,7 @@ import {QueueService} from './QueueService.js';
 import {SuppressionService} from './SuppressionService.js';
 import {optOutUrl} from './TemplateOptOut.js';
 import {
+  describeNetworkError,
   isTransientStatus,
   toDeliveryError,
   WEBHOOK_DELIVERY_HEADER,
@@ -1340,10 +1341,14 @@ export class WorkflowExecutionService {
   /**
    * SSRF-safe fetch. Connects only to non-internal addresses (see webhookAgent)
    * and manually follows redirects so each hop goes through the same check.
+   * Plunk Lite: only those within the URL's own origin. A 303 within it to
+   * anything but a GET or HEAD comes back unfollowed: the receiver took the
+   * request.
    */
   private static async safeFetch(url: string, options: RequestInit): Promise<Response> {
     const MAX_REDIRECTS = 5;
     let currentUrl = url;
+    let origin: string | undefined;
 
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
       // Plunk Lite: a short URL can render megabytes of the event's data, which its errors or the
@@ -1382,6 +1387,16 @@ export class WorkflowExecutionService {
         throw new BlockedAddressError(hostname);
       }
 
+      // Plunk Lite: a redirect is followed within the step's own origin (scheme, host and port), and no
+      // further. Each request carries the step's headers (the guide's Authorization, say), its signature
+      // and the contact's data, which a redirect to another origin -- an open one on the receiver's site,
+      // say -- would hand to whoever it names; fetch itself would only drop an Authorization (and a Cookie
+      // or a Proxy-Authorization). The error names the origin alone: the path may carry a token.
+      origin ??= parsed.origin;
+      if (parsed.origin !== origin) {
+        throw new Error(`Webhook redirected to another origin, not followed: ${parsed.origin}`);
+      }
+
       let response: Response;
       try {
         response = await fetch(currentUrl, {
@@ -1400,18 +1415,32 @@ export class WorkflowExecutionService {
       }
 
       if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location');
+        // Resolve relative redirects against the current URL
+        let next: URL | undefined;
+        try {
+          next = location ? new URL(location, currentUrl) : undefined;
+        } catch {
+          // Reported below, once the body is released
+        }
+        // Plunk Lite: a 303 within the origin to a request with a body says the receiver took it, and
+        // points at a result that is not the step's to fetch: it comes back unfollowed, as delivered.
+        // Asking for it with a GET would call the receiver again, and a failure there would fail -- or
+        // retry, and so repeat -- what it had already accepted. One to another origin fails below like
+        // any other, and any other redirect repeats the request as it was.
+        const method = options.method?.toUpperCase() ?? 'GET';
+        if (response.status === 303 && method !== 'GET' && method !== 'HEAD' && next?.origin === origin) {
+          return response;
+        }
         // Plunk Lite: the redirect's own body is never read; release it
         await response.body?.cancel().catch(() => undefined);
-        const location = response.headers.get('location');
         if (!location) {
           throw new Error('Redirect with no Location header');
         }
-        // Resolve relative redirects against the current URL
-        try {
-          currentUrl = new URL(location, currentUrl).toString();
-        } catch {
+        if (!next) {
           throw new Error(`Redirect with an invalid Location from ${hostname}`);
         }
+        currentUrl = next.toString();
         continue;
       }
 
@@ -1433,7 +1462,9 @@ export class WorkflowExecutionService {
    *
    * Plunk Lite: a step with a signing secret (WebhookSigningSecrets) adds
    * an X-Plunk-Signature header, and a response that is not a 2xx fails
-   * the step, at once or once its retries run out (WebhookDelivery).
+   * the step, at once or once its retries run out (WebhookDelivery). A 303
+   * within the step's origin to a request with a body counts as delivered
+   * (safeFetch).
    */
   private static async executeWebhook(
     step: WorkflowStep,
@@ -1532,35 +1563,45 @@ export class WorkflowExecutionService {
       // as a network error already did, at once or once its retries run out; it used to complete as
       // if the receiver had taken it. Its status decides, and not its body, which is not read: it is
       // the receiver's to word and may say more than an alert should.
-      if (!response.ok) {
+      // A 303 is one safeFetch did not follow: the receiver took the request.
+      if (!response.ok && response.status !== 303) {
         await response.body?.cancel().catch(() => undefined);
         const message = `Webhook responded with HTTP ${response.status}`;
         throw isTransientStatus(response.status) ? new WebhookTransientError(message) : new Error(message);
       }
 
       // Plunk Lite: at most 64 KB of the answer, which is stored with the step: a huge response
-      // filled the database and the worker's memory
-      let responseData: string;
-      let truncated: boolean;
+      // filled the database and the worker's memory. Its status has already said the receiver took
+      // the request, so a body that cannot be read -- the connection cut, the timeout -- completes
+      // the step without it, saying why: trying again would send the request again.
+      let responseData = '';
+      let truncated = false;
+      let responseError: string | undefined;
       try {
         ({text: responseData, truncated} = await readCapped(response, MAX_WEBHOOK_RESPONSE_BYTES));
       } catch (error) {
-        throw toDeliveryError(error, new URL(response.url || renderedUrl).hostname);
+        responseError = describeNetworkError(error, new URL(response.url || renderedUrl).hostname);
+        signale.warn(
+          `[WORKFLOW] Step ${step.id} of execution ${execution.id} delivered, but its response could not be read: ${responseError}`,
+        );
       }
-      let parsedResponse;
-      try {
-        parsedResponse = truncated ? responseData : JSON.parse(responseData);
-      } catch {
-        parsedResponse = responseData;
+      let parsedResponse: unknown = null;
+      if (!responseError) {
+        try {
+          parsedResponse = truncated ? responseData : JSON.parse(responseData);
+        } catch {
+          parsedResponse = responseData;
+        }
       }
 
       return {
         url: renderedUrl,
         method,
         statusCode: response.status,
-        success: response.ok,
+        success: true,
         response: parsedResponse,
         ...(truncated ? {truncated: true} : {}),
+        ...(responseError ? {responseError} : {}),
       };
     } catch (error) {
       if (

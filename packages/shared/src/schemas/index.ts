@@ -33,6 +33,34 @@ const WEBHOOK_HEADERS_MAX = 50;
 /** Plunk Lite: longest URL of a webhook step, before its variables are filled in */
 const WEBHOOK_URL_MAX = 2048;
 
+/**
+ * Plunk Lite: whether a webhook URL's scheme, user, host and port are written out rather than filled
+ * in. A variable there -- `{{event.host}}`, say -- would let the event's or the contact's data, which
+ * the public key can set, choose where the step sends its headers, its signature and its payload.
+ * Its braces are read as one letter and then as another, by the URL parser itself: a variable in any
+ * of them changes them, wherever the parser finds them (after extra slashes, a backslash or a tab).
+ * A URL that is too long, or not a URL, is left to the checks that say so.
+ */
+function webhookOriginIsLiteral(url: string): boolean {
+  const authority = (letter: string) => {
+    const {protocol, username, password, host} = new URL(url.replace(/[{}]/g, letter));
+    return `${protocol}//${username}:${password}@${host}`;
+  };
+  if (url.length > WEBHOOK_URL_MAX) {
+    return true;
+  }
+  try {
+    new URL(url);
+  } catch {
+    return true;
+  }
+  try {
+    return authority('a') === authority('b');
+  } catch {
+    return false;
+  }
+}
+
 // A surrogate without its pair. No lookbehind and not String#isWellFormed: the dashboard loads this
 // package too, and older Safari and Firefox have neither.
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/;
@@ -554,7 +582,11 @@ export const WorkflowStepConfigSchemas = {
     }),
   ]),
   webhook: z.object({
-    url: z.string().url().max(WEBHOOK_URL_MAX),
+    url: z
+      .string()
+      .url()
+      .max(WEBHOOK_URL_MAX)
+      .refine(webhookOriginIsLiteral, {message: 'A webhook URL can only have variables after its host'}),
     method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).default('POST'),
     // Plunk Lite: the count before the values -- zod 3 checks every value of a record and keeps a
     // problem for each one that fails
