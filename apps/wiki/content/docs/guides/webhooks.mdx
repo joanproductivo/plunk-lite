@@ -105,7 +105,7 @@ The `url`, header values, and `body` all support `{{variable}}` interpolation. T
 | `{{<key>}}` (from execution context)                      | Keys passed in as `context` when starting a `MANUAL` execution.             |
 | `{{unsubscribeUrl}}`, `{{subscribeUrl}}`, `{{manageUrl}}` | Per-contact subscription management URLs.                                   |
 
-The HTTP `method` is **not** templated — it must be a literal verb (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`). The `url` must include a static scheme (`http://` or `https://`); placeholders are supported inside the URL but cannot replace the scheme.
+The HTTP `method` is **not** templated — it must be a literal verb (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`). The `url` must include a static scheme (`http://` or `https://`); placeholders are supported inside the URL but cannot replace the scheme. Plunk Lite: only after the host, in the path, query or fragment. A URL with one in its scheme, user, host or port is refused when the step is saved, and fails the step if it was saved before: the event's or the contact's data would choose where the request and its headers go.
 
 Example — forward a contact event to your own API, parameterised by contact data:
 

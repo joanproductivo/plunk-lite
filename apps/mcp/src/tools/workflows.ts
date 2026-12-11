@@ -197,7 +197,7 @@ const stepConfigShape = {
         'event again when it tracks membership. A deleted or dynamic segment is skipped when the step runs. ' +
         'When editing, a list you leave out keeps its current IDs; pass [] to clear it.',
     ),
-  url: z.string().optional().describe('WEBHOOK: URL to call. Template variables like {{email}} are rendered.'),
+  url: z.string().optional().describe('WEBHOOK: URL to call. Variables like {{email}} only after its host.'),
   method: z.enum(WEBHOOK_METHODS).optional().describe('WEBHOOK: HTTP method (default POST).'),
   headers: z.record(z.string(), z.string()).optional().describe('WEBHOOK: request headers.'),
   body: z.unknown().optional().describe('WEBHOOK: JSON body.'),

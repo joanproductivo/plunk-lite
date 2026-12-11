@@ -62,9 +62,9 @@ export class WorkflowService {
 
   /**
    * Plunk Lite: a WEBHOOK's URL and headers, when its configuration has them, must pass its schema:
-   * a URL of at most 2,048 characters, and at most 50 headers, all text. The rest of a webhook is
-   * checked when it runs (a step just added from the dashboard has an empty configuration), but a
-   * URL or headers that fail would fail every run of the step.
+   * a URL of at most 2,048 characters, with no variable before its path, and at most 50 headers,
+   * all text. The rest of a webhook is checked when it runs (a step just added from the dashboard
+   * has an empty configuration), but a URL or headers that fail would fail every run of the step.
    */
   private static validateWebhook(type: WorkflowStep['type'], config: Prisma.JsonValue | undefined): void {
     if (type !== 'WEBHOOK' || !config || typeof config !== 'object' || Array.isArray(config)) {

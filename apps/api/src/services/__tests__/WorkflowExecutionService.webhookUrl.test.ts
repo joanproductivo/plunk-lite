@@ -99,9 +99,9 @@ describe('WorkflowExecutionService - the URL a webhook step requests', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('looks at its length before parsing it, which would copy it all', async () => {
-      // Longer than it may be, and not a URL either: the length is what it fails for
-      expectFailed(await run('https://{{event.d}}/', 'a b'.repeat(3_000)), TOO_LONG);
+    // Plunk Lite: a variable can only sit after the host now, so what it fills in always parses
+    it('fails on its length whatever its variables fill in, spaces too', async () => {
+      expectFailed(await run('https://club.example.com/{{event.d}}', 'a b'.repeat(3_000)), TOO_LONG);
     });
 
     it('requests 8,192 characters, and not one more', async () => {
@@ -113,20 +113,6 @@ describe('WorkflowExecutionService - the URL a webhook step requests', () => {
 
       expectFailed(await run(`${base}{{event.d}}`, 'a'.repeat(8_193 - base.length)), TOO_LONG);
       expect(fetchMock).toHaveBeenCalledTimes(1);
-    });
-
-    it('requests a host name of 254 characters, and not one more', async () => {
-      const longest = await run('https://{{event.d}}/', 'a'.repeat(254));
-      expect(longest.row.status).toBe(StepExecutionStatus.COMPLETED);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-
-      expectFailed(await run('https://{{event.d}}/', 'a'.repeat(255)), HOST_TOO_LONG);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-    });
-
-    it('counts a host name as punycode leaves it', async () => {
-      expectFailed(await run('https://{{event.d}}com/', '漢.'.repeat(100)), HOST_TOO_LONG);
-      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 
@@ -161,6 +147,47 @@ describe('WorkflowExecutionService - the URL a webhook step requests', () => {
         'Invalid step configuration: url: String must contain at most 2048 character(s)',
       );
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    // Plunk Lite: no longer filled in by a variable, which may not sit in the host
+    it('requests a host name of 254 characters, and not one more', async () => {
+      const longest = await run(`https://${'a'.repeat(254)}/`);
+      expect(longest.row.status).toBe(StepExecutionStatus.COMPLETED);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      expectFailed(await run(`https://${'a'.repeat(255)}/`), HOST_TOO_LONG);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts a host name as punycode leaves it', async () => {
+      expectFailed(await run(`https://${'漢.'.repeat(100)}com/`), HOST_TOO_LONG);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('fails a URL with a variable before its path, saved before that was refused, requesting nothing', async () => {
+      expectFailed(
+        await run('https://{{d}}/in', 'attacker.example'),
+        'Invalid step configuration: url: A webhook URL can only have variables after its host',
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    // What the URL parser skips or drops before the host: extra slashes, a backslash, a tab
+    it.each(['https:///{{d}}/in', 'https://\\{{d}}/in', 'https://\t/{{d}}/in', 'https:{{d}}/in'])(
+      'fails %j too, however its host is spelled',
+      async url => {
+        expectFailed(
+          await run(url, 'attacker.example'),
+          'Invalid step configuration: url: A webhook URL can only have variables after its host',
+        );
+        expect(fetchMock).not.toHaveBeenCalled();
+      },
+    );
+
+    it('requests a URL with variables after its host, as before', async () => {
+      const {row} = await run('https://club.example.com\\{{d}}?q={{d}}#{{d}}', 'x');
+      expect(row.status).toBe(StepExecutionStatus.COMPLETED);
+      expect(new URL(String(fetchMock.mock.calls[0]![0])).host).toBe('club.example.com');
     });
 
     it('names 32 characters of a scheme that is not allowed', async () => {
