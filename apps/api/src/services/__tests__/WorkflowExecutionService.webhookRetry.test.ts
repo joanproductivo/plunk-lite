@@ -210,22 +210,37 @@ describe('WorkflowExecutionService - webhook retries', () => {
     expect(QueueService.queueWebhookRetry).not.toHaveBeenCalled();
   });
 
-  it('tries again when a good answer is cut short, without the URL in what it says', async () => {
-    const cutShort = new ReadableStream({
-      pull(controller) {
-        controller.error(new TypeError('terminated', {cause: Object.assign(new Error('x'), {code: 'UND_ERR_SOCKET'})}));
-      },
-    });
-    fetchMock.mockImplementation(async () => new Response(cutShort, {status: 200}));
-    const {trigger, webhook, executionId} = await setup();
+  it.each([
+    [
+      'cut short',
+      new TypeError('terminated', {cause: Object.assign(new Error('x'), {code: 'UND_ERR_SOCKET'})}),
+      'Connection to club.example.com failed: UND_ERR_SOCKET',
+    ],
+    ['timed out', new DOMException('timed out', 'TimeoutError'), 'Timed out after 10 s waiting for club.example.com'],
+  ])(
+    'completes a good answer %s without its body, saying why without the URL, and tries nothing again',
+    async (_label, failure, said) => {
+      const unreadable = new ReadableStream({
+        pull(controller) {
+          controller.error(failure);
+        },
+      });
+      fetchMock.mockImplementation(async () => new Response(unreadable, {status: 200}));
+      const {trigger, webhook, after, executionId} = await setup();
 
-    await WorkflowExecutionService.processStepExecution(executionId, trigger.id);
+      await WorkflowExecutionService.processStepExecution(executionId, trigger.id);
 
-    expect(await stepOf(executionId, webhook.id)).toMatchObject({
-      status: StepExecutionStatus.SCHEDULED,
-      error: 'Connection to club.example.com failed: UND_ERR_SOCKET',
-    });
-  });
+      // The receiver took the request: sending it again would deliver it twice
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(QueueService.queueWebhookRetry).not.toHaveBeenCalled();
+      expect(await stepOf(executionId, webhook.id)).toMatchObject({
+        status: StepExecutionStatus.COMPLETED,
+        output: {statusCode: 200, success: true, response: null, responseError: said},
+      });
+      expect((await stepOf(executionId, after.id)).status).toBe(StepExecutionStatus.COMPLETED);
+      expect(await alerts()).toBe(0);
+    },
+  );
 
   it('tries again after a redirect that ends in a 503, and not after one to a private address', async () => {
     const redirectTo = (location: string) => async () => new Response(null, {status: 302, headers: {location}});

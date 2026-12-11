@@ -50,6 +50,7 @@ import {QueueService} from './QueueService.js';
 import {SuppressionService} from './SuppressionService.js';
 import {optOutUrl} from './TemplateOptOut.js';
 import {
+  describeNetworkError,
   isTransientStatus,
   toDeliveryError,
   WEBHOOK_DELIVERY_HEADER,
@@ -1570,19 +1571,27 @@ export class WorkflowExecutionService {
       }
 
       // Plunk Lite: at most 64 KB of the answer, which is stored with the step: a huge response
-      // filled the database and the worker's memory
-      let responseData: string;
-      let truncated: boolean;
+      // filled the database and the worker's memory. Its status has already said the receiver took
+      // the request, so a body that cannot be read -- the connection cut, the timeout -- completes
+      // the step without it, saying why: trying again would send the request again.
+      let responseData = '';
+      let truncated = false;
+      let responseError: string | undefined;
       try {
         ({text: responseData, truncated} = await readCapped(response, MAX_WEBHOOK_RESPONSE_BYTES));
       } catch (error) {
-        throw toDeliveryError(error, new URL(response.url || renderedUrl).hostname);
+        responseError = describeNetworkError(error, new URL(response.url || renderedUrl).hostname);
+        signale.warn(
+          `[WORKFLOW] Step ${step.id} of execution ${execution.id} delivered, but its response could not be read: ${responseError}`,
+        );
       }
-      let parsedResponse;
-      try {
-        parsedResponse = truncated ? responseData : JSON.parse(responseData);
-      } catch {
-        parsedResponse = responseData;
+      let parsedResponse: unknown = null;
+      if (!responseError) {
+        try {
+          parsedResponse = truncated ? responseData : JSON.parse(responseData);
+        } catch {
+          parsedResponse = responseData;
+        }
       }
 
       return {
@@ -1592,6 +1601,7 @@ export class WorkflowExecutionService {
         success: true,
         response: parsedResponse,
         ...(truncated ? {truncated: true} : {}),
+        ...(responseError ? {responseError} : {}),
       };
     } catch (error) {
       if (
