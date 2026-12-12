@@ -7,13 +7,13 @@
     "build": "tsc"
   },
   "devDependencies": {
-    "@plunk/typescript-config": "*",
+    "@plunk/typescript-config": "workspace:*",
     "@types/react": "^19.2.7",
     "typescript": "^5.7.2"
   },
   "dependencies": {
-    "@plunk/db": "*",
-    "@plunk/types": "*",
+    "@plunk/db": "workspace:*",
+    "@plunk/types": "workspace:*",
     "@react-email/components": "^1.0.0",
     "@react-email/tailwind": "^2.0.1",
     "react": "^19.2.1",
