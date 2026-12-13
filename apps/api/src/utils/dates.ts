@@ -14,14 +14,15 @@ export function isDateString(value: unknown): boolean {
 }
 
 /**
- * Get date range for a date string (start of day to start of next day in UTC)
- * @param value - Date string in YYYY-MM-DD format
- * @returns Object with startOfDay and startOfNextDay as ISO strings
+ * Plunk Lite: the day of a date string and the one after it, both without a time. `Date` reads them
+ * as midnight UTC. Compared as text, as Postgres does with a contact's data, the day sorts before its
+ * own midnight (`2024-03-10` < `2024-03-10T00:00:00.000Z`), so these bounds hold its dates both with
+ * and without a time.
+ * @param value - Date string that starts with YYYY-MM-DD; a time after it is ignored
  */
 export function getDateRange(value: string): {startOfDay: string; startOfNextDay: string} {
   // Extract just the date part (YYYY-MM-DD)
   const dateStr = value.split('T')[0];
-  const startOfDay = `${dateStr}T00:00:00.000Z`;
 
   if (!dateStr) {
     throw new HttpException(400, `Invalid date string: ${value}`);
@@ -30,7 +31,6 @@ export function getDateRange(value: string): {startOfDay: string; startOfNextDay
   // Calculate start of next day
   const nextDay = new Date(dateStr);
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
-  const startOfNextDay = nextDay.toISOString().split('T')[0] + 'T00:00:00.000Z';
 
-  return {startOfDay, startOfNextDay};
+  return {startOfDay: dateStr, startOfNextDay: nextDay.toISOString().split('T')[0]!};
 }
