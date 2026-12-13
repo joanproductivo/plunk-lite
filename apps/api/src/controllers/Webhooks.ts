@@ -1,7 +1,7 @@
 import {Controller, Post} from '@overnightjs/core';
 import type {Prisma} from '@plunk/db';
 import {EmailSourceType, EmailStatus} from '@plunk/db';
-import {isMailboxSimulatorAddress} from '@plunk/shared';
+import {isMailboxSimulatorAddress, normalizeDomain} from '@plunk/shared';
 import type {SubscriptionChangeReason} from '@plunk/types';
 import type {Request, Response} from 'express';
 import {simpleParser} from 'mailparser';
@@ -384,7 +384,7 @@ export class Webhooks {
           // For each recipient, identify the domain and create events
           for (const recipient of recipients) {
             const recipientEmail = recipient as string;
-            const domain = recipientEmail.split('@')[1];
+            const domain = normalizeDomain(recipientEmail.split('@')[1] ?? '');
 
             if (!domain) {
               signale.warn('[WEBHOOK] Invalid recipient email format:', recipientEmail);

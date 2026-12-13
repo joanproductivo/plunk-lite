@@ -1,5 +1,6 @@
 import {beforeEach, describe, expect, it} from 'vitest';
 import {SegmentService} from '../SegmentService';
+import {WorkflowExecutionService} from '../WorkflowExecutionService';
 import {factories, getPrismaClient} from '../../../../../test/helpers';
 
 /**
@@ -1135,6 +1136,56 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         const result = await SegmentService.getContacts(projectId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(match.id);
+      });
+
+      // Plunk Lite: a day saved without a time fell in the day before, as text sorts it before its own midnight
+      describe('dates saved with and without a time', () => {
+        const onTheDay = [
+          '2024-03-10',
+          '2024-03-10T00:00:00.000Z',
+          '2024-03-10T10:30:00.000Z',
+          '2024-03-10T23:59:59.999Z',
+        ];
+        const otherDays = ['2024-03-09', '2024-03-09T23:59:59.999Z', '2024-03-11', '2024-03-11T00:00:00.000Z'];
+        // As MySQL writes them. A workflow condition does not read these as dates
+        const withSpace = {onTheDay: '2024-03-10 10:30:00', nextDay: '2024-03-11 10:30:00'};
+
+        beforeEach(async () => {
+          await factories.createContact({projectId, data: {}});
+          for (const due of [...onTheDay, ...otherDays, ...Object.values(withSpace)]) {
+            await factories.createContact({projectId, data: {due}});
+          }
+        });
+
+        /** The dates of the contacts in a segment of `operator` 2024-03-10 */
+        async function datesIn(operator: 'equals' | 'notEquals') {
+          const segment = await factories.createSegment(projectId, {
+            filters: [{field: 'data.due', operator, value: '2024-03-10'}],
+          });
+
+          const {data} = await SegmentService.getContacts(projectId, segment.id);
+          return data.map(contact => (contact.data as {due: string}).due).sort();
+        }
+
+        it('matches the dates of that day (equals)', async () => {
+          expect(await datesIn('equals')).toEqual([...onTheDay, withSpace.onTheDay].sort());
+        });
+
+        it('matches the dates of any other day (notEquals)', async () => {
+          expect(await datesIn('notEquals')).toEqual([...otherDays, withSpace.nextDay].sort());
+        });
+
+        it('agrees with a workflow condition on ISO dates', async () => {
+          const isoDates = [...onTheDay, ...otherDays];
+          for (const operator of ['equals', 'notEquals'] as const) {
+            const inCondition = isoDates.filter(due =>
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              (WorkflowExecutionService as any).evaluateCondition(due, operator, '2024-03-10'),
+            );
+            const inSegment = await datesIn(operator);
+            expect(inSegment.filter(due => isoDates.includes(due))).toEqual(inCondition.sort());
+          }
+        });
       });
 
       it('should still do exact match for non-date strings', async () => {

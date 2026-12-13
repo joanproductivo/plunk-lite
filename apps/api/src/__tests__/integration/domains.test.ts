@@ -417,13 +417,13 @@ describe('Domain Verification and Ownership Tests', () => {
   // EDGE CASES
   // ========================================
   describe('Edge Cases', () => {
-    it('should handle case-sensitive domain names', async () => {
+    it('should store domain names in lowercase', async () => {
       const {project} = await factories.createUserWithProject();
 
-      // Domains are typically case-insensitive in DNS, but stored as-is in DB
+      // DNS and SES are case-insensitive, so a variant stored as typed would pass for another domain
       const domain1 = await DomainService.addDomain(project.id, 'Example.com');
 
-      expect(domain1.domain).toBe('Example.com');
+      expect(domain1.domain).toBe('example.com');
     });
 
     it('should handle subdomain vs root domain', async () => {

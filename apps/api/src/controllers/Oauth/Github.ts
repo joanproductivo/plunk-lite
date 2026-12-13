@@ -78,10 +78,17 @@ export class Github {
       return res.redirect(DASHBOARD_URI + '/auth/login?message=Failed to retrieve emails from GitHub');
     }
 
-    const primaryEmail = emails.find((e: {primary: boolean; email: string}) => e.primary);
+    const primaryEmail = emails.find((e: {primary: boolean; email: string; verified?: boolean}) => e.primary);
 
     if (!primaryEmail || !primaryEmail.email || typeof primaryEmail.email !== 'string') {
       return res.redirect(DASHBOARD_URI + '/auth/login?message=Failed to retrieve primary email from GitHub');
+    }
+
+    // Plunk Lite: an address GitHub has not confirmed could be anyone's, so it neither signs in nor creates an account
+    if (primaryEmail.verified !== true) {
+      return res.redirect(
+        DASHBOARD_URI + '/auth/login?message=Verify your email address with GitHub first, then try again',
+      );
     }
 
     const email = primaryEmail.email;

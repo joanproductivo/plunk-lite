@@ -2,7 +2,7 @@ import React from 'react';
 import signale from 'signale';
 import {getDomain} from 'tldts';
 import {DomainUnverifiedEmail, DomainVerifiedEmail, sendPlatformEmail} from '@plunk/email';
-import {UtilitySchemas} from '@plunk/shared';
+import {normalizeDomain, UtilitySchemas} from '@plunk/shared';
 import {DASHBOARD_URI, LANDING_URI} from '../app/constants.js';
 import {prisma} from '../database/prisma.js';
 import {redis, wrapRedis} from '../database/redis.js';
@@ -43,7 +43,8 @@ export class DomainService {
   /**
    * Add a new domain to a project and start verification
    */
-  public static async addDomain(projectId: string, domain: string) {
+  public static async addDomain(projectId: string, rawDomain: string) {
+    const domain = normalizeDomain(rawDomain);
     // Start verification process with AWS SES
     const dkimTokens = await verifyDomain(domain);
 
@@ -250,6 +251,7 @@ export class DomainService {
         projectId: domain.projectId,
         from: {
           contains: `@${domainName}`,
+          mode: 'insensitive',
         },
       },
     });
@@ -270,6 +272,7 @@ export class DomainService {
         template: {
           from: {
             contains: `@${domainName}`,
+            mode: 'insensitive',
           },
         },
       },
@@ -288,6 +291,7 @@ export class DomainService {
         projectId: domain.projectId,
         from: {
           contains: `@${domainName}`,
+          mode: 'insensitive',
         },
         status: {
           in: ['DRAFT', 'SCHEDULED', 'SENDING'],
@@ -304,10 +308,11 @@ export class DomainService {
 
     await prisma.domain.delete({where: {id: domainId}});
 
-    // Check if this domain is still attached to another project
+    // Check if this domain is still attached to another project. Plunk Lite: in any case, as SES has one
+    // identity for all of them
     const domainExistsElsewhere = await prisma.domain.findFirst({
       where: {
-        domain: domainName,
+        domain: {equals: domainName, mode: 'insensitive'},
       },
     });
 
@@ -359,7 +364,7 @@ export class DomainService {
     }
 
     // Extract domain from email
-    const domainName = email.split('@')[1];
+    const domainName = normalizeDomain(email.split('@')[1]!);
 
     // Find domain in database
     const domain = await prisma.domain.findFirst({
@@ -407,8 +412,9 @@ export class DomainService {
    * Prevents subdomains from being added when the parent domain is flagged.
    */
   public static async checkSubdomainOfDisabledRoot(
-    domain: string,
+    rawDomain: string,
   ): Promise<{blocked: boolean; projectName?: string; projectId?: string}> {
+    const domain = normalizeDomain(rawDomain);
     const root = this.rootDomain(domain);
 
     // Only relevant when the submitted domain is actually a subdomain
@@ -445,7 +451,9 @@ export class DomainService {
    */
   public static async checkDomainOwnership(domain: string, userId?: string) {
     const existingDomain = await prisma.domain.findFirst({
-      where: {domain},
+      // Plunk Lite: also a row left with capitals (see the lowercase_domains migration). It keeps the SES
+      // identity, so whoever added the domain next would have it verified without touching its DNS
+      where: {domain: {equals: normalizeDomain(domain), mode: 'insensitive'}},
       include: {
         project: {
           select: {

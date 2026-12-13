@@ -592,4 +592,100 @@ describe('DomainService', () => {
       expect(results.every(r => r.isMember)).toBe(true);
     });
   });
+
+  // ========================================
+  // LETTER CASE
+  // ========================================
+  // Plunk Lite: DNS and SES do not tell one case from another, so neither does Plunk
+  describe('domains in another case', () => {
+    it('stores a domain trimmed and in lowercase, and asks SES for that name', async () => {
+      const {project} = await factories.createUserWithProject();
+
+      const result = await DomainService.addDomain(project.id, '  News.Example.COM ');
+
+      expect(result.domain).toBe('news.example.com');
+      expect(SESService.verifyDomain).toHaveBeenCalledWith('news.example.com');
+    });
+
+    it("finds another project's domain", async () => {
+      const {project: owner} = await factories.createUserWithProject();
+      const {user: other} = await factories.createUserWithProject();
+      await factories.createDomain({projectId: owner.id, domain: 'example.com'});
+
+      const result = await DomainService.checkDomainOwnership('Example.com', other.id);
+
+      expect(result).toMatchObject({exists: true, projectId: owner.id, isMember: false});
+    });
+
+    it('finds a row another project left with capitals, so its SES identity is not handed over', async () => {
+      const {project: owner} = await factories.createUserWithProject();
+      const {project: other} = await factories.createUserWithProject();
+      const {user: third} = await factories.createUserWithProject();
+      const domain = await factories.createDomain({projectId: owner.id, domain: 'shared.com'});
+      await factories.createDomain({projectId: other.id, domain: 'Shared.com'});
+      await DomainService.removeDomain(domain.id);
+
+      const result = await DomainService.checkDomainOwnership('shared.com', third.id);
+
+      expect(result).toMatchObject({exists: true, projectId: other.id, isMember: false});
+    });
+
+    it("tells a subdomain of a disabled project's domain from that domain", async () => {
+      const project = await factories.createProject({disabled: true});
+      await factories.createDomain({projectId: project.id, domain: 'example.com'});
+
+      expect(await DomainService.checkSubdomainOfDisabledRoot('Mail.Example.com')).toEqual({
+        blocked: true,
+        projectName: project.name,
+        projectId: project.id,
+      });
+      expect(await DomainService.checkSubdomainOfDisabledRoot('Example.com')).toEqual({blocked: false});
+    });
+
+    it('accepts a sender with capitals in its domain', async () => {
+      const {project} = await factories.createUserWithProject();
+      const domain = await factories.createDomain({projectId: project.id, domain: 'example.com'});
+
+      expect((await DomainService.verifyEmailDomain('Hello@Example.COM', project.id)).id).toBe(domain.id);
+    });
+
+    it('keeps the SES identity while another project has the domain in another case', async () => {
+      const {project: owner} = await factories.createUserWithProject();
+      const {project: other} = await factories.createUserWithProject();
+      await factories.createDomain({projectId: owner.id, domain: 'shared.com'});
+      const leftover = await factories.createDomain({projectId: other.id, domain: 'Shared.com'});
+
+      await DomainService.removeDomain(leftover.id);
+
+      expect(await prisma.domain.findUnique({where: {id: leftover.id}})).toBeNull();
+      expect(SESService.deleteIdentity).not.toHaveBeenCalled();
+    });
+
+    it('does not send from a row another project left with capitals', async () => {
+      const {project: owner} = await factories.createUserWithProject();
+      const {project: other} = await factories.createUserWithProject();
+      await factories.createDomain({projectId: owner.id, domain: 'shared.com'});
+      await factories.createDomain({projectId: other.id, domain: 'Shared.com'});
+
+      await expect(DomainService.verifyEmailDomain('hello@Shared.com', other.id)).rejects.toMatchObject({
+        code: 403,
+        message: expect.stringContaining('belongs to a different project'),
+      });
+    });
+
+    it.each([
+      ['template', 'createTemplate', 'template(s)'],
+      ['campaign', 'createCampaign', 'active campaign(s)'],
+    ] as const)('does not remove a domain that a %s sends from with capitals', async (_case, create, where) => {
+      const {project} = await factories.createUserWithProject();
+      const domain = await factories.createDomain({projectId: project.id, domain: 'example.com'});
+      await factories[create]({projectId: project.id, from: 'hello@Example.com'});
+
+      await expect(DomainService.removeDomain(domain.id)).rejects.toMatchObject({
+        code: 409,
+        message: expect.stringContaining(`currently used in 1 ${where}`),
+      });
+      expect(SESService.deleteIdentity).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -25,6 +25,7 @@ import {EventService} from './EventService.js';
 import {type OptInKey, OptInService} from './OptInService.js';
 import {QueueService} from './QueueService.js';
 import {SuppressionService} from './SuppressionService.js';
+import {isTransientValue} from './WorkflowVariables.js';
 
 /** Statuses of an email that reached the recipient's mailbox */
 const RECEIVED_STATUSES = new Set<EmailStatus>([
@@ -315,15 +316,7 @@ export class ContactService {
       if (key === 'locale' && typeof value !== 'string') {
         throw new HttpException(400, 'Locale must be a string');
       }
-      if (
-        typeof value === 'object' &&
-        value !== null &&
-        'value' in value &&
-        'persistent' in value &&
-        (value as {persistent: unknown}).persistent === false
-      ) {
-        continue;
-      }
+      if (isTransientValue(value)) continue;
       merged[key] = value;
     }
 
@@ -735,18 +728,7 @@ export class ContactService {
           continue;
         }
 
-        // Handle non-persistent data format: { value: "...", persistent: false }
-        if (
-          typeof value === 'object' &&
-          value !== null &&
-          'value' in value &&
-          'persistent' in value &&
-          value.persistent === false
-        ) {
-          mergedData[key] = value.value;
-        } else {
-          mergedData[key] = value;
-        }
+        mergedData[key] = isTransientValue(value) ? value.value : value;
       }
     }
 

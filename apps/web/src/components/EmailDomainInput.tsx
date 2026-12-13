@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {normalizeDomain} from '@plunk/shared';
 import {
   Alert,
   AlertDescription,
@@ -35,7 +36,8 @@ export function EmailDomainInput({value, onChange, id, placeholder, required, la
   const parsedEmail = useMemo(() => {
     if (value && value.includes('@')) {
       const [local, domain] = value.split('@');
-      return {localPart: local ?? '', domain: domain ?? ''};
+      // Plunk Lite: in lowercase, as the options are, or a sender saved with capitals would show none selected
+      return {localPart: local ?? '', domain: normalizeDomain(domain ?? '')};
     } else if (value) {
       return {localPart: value, domain: ''};
     }
