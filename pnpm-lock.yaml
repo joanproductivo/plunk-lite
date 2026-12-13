@@ -6,6 +6,12 @@ settings:
 
 overrides:
   fumadocs-core: 16.0.8
+  '@overnightjs/core>express': ^4.22.3
+  express@4>body-parser: ~1.20.9
+  express@4>qs: ~6.16.2
+  body-parser@1>qs: ~6.16.2
+  express@5>body-parser: ^2.4.0
+  cheerio>undici: ^6.29.2
 
 importers:
 
@@ -29,6 +35,9 @@ importers:
       '@plunk/types':
         specifier: workspace:*
         version: link:packages/types
+      '@types/node':
+        specifier: ^24.10.0
+        version: 24.10.3
       '@types/supertest':
         specifier: ^6.0.3
         version: 6.0.3
@@ -79,7 +88,7 @@ importers:
         version: 8.49.0(eslint@9.39.1(jiti@2.6.1))(typescript@5.9.3)
       vitest:
         specifier: ^4.1.11
-        version: 4.1.11(@types/node@26.6.5)(@vitest/coverage-v8@4.0.15)(@vitest/ui@4.0.15)(happy-dom@20.14.6)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
+        version: 4.1.11(@types/node@24.10.3)(@vitest/coverage-v8@4.0.15)(@vitest/ui@4.0.15)(happy-dom@20.14.6)(vite@8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
       vitest-mock-extended:
         specifier: ^3.1.0
         version: 3.1.0(typescript@5.9.3)(vitest@4.1.11)
@@ -594,7 +603,7 @@ importers:
         version: 16.0.8(@types/react@19.2.7)(lucide-react@0.553.0(react@19.2.3))(next@16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       fumadocs-mdx:
         specifier: 13.0.5
-        version: 13.0.5(fumadocs-core@16.0.8(@types/react@19.2.7)(lucide-react@0.553.0(react@19.2.3))(next@16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(next@16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react@19.2.3)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
+        version: 13.0.5(fumadocs-core@16.0.8(@types/react@19.2.7)(lucide-react@0.553.0(react@19.2.3))(next@16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(next@16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react@19.2.3)(vite@8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
       fumadocs-openapi:
         specifier: ^10.0.11
         version: 10.1.2(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(fumadocs-core@16.0.8(@types/react@19.2.7)(lucide-react@0.553.0(react@19.2.3))(next@16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(fumadocs-ui@16.0.8(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(lucide-react@0.553.0(react@19.2.3))(next@16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(tailwindcss@4.1.18))(prettier@3.7.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
@@ -9848,12 +9857,12 @@ snapshots:
 
   '@types/bcrypt@6.0.0':
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   '@types/body-parser@1.19.6':
     dependencies:
       '@types/connect': 3.4.38
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   '@types/chai@5.2.3':
     dependencies:
@@ -9862,7 +9871,7 @@ snapshots:
 
   '@types/connect@3.4.38':
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   '@types/cookie-parser@1.4.10(@types/express@5.0.6)':
     dependencies:
@@ -9872,7 +9881,7 @@ snapshots:
 
   '@types/cors@2.8.19':
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   '@types/d3-array@3.2.2': {}
 
@@ -9933,7 +9942,7 @@ snapshots:
 
   '@types/express-serve-static-core@5.1.0':
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
       '@types/qs': 6.14.0
       '@types/range-parser': 1.2.7
       '@types/send': 1.2.1
@@ -9968,11 +9977,11 @@ snapshots:
   '@types/jsonwebtoken@9.0.10':
     dependencies:
       '@types/ms': 2.1.0
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   '@types/mailparser@3.4.6':
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
       iconv-lite: 0.6.3
 
   '@types/mdast@4.0.4':
@@ -9985,7 +9994,7 @@ snapshots:
 
   '@types/morgan@1.9.10':
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   '@types/ms@2.1.0': {}
 
@@ -10000,11 +10009,12 @@ snapshots:
   '@types/node@26.6.5':
     dependencies:
       undici-types: 8.9.0
+    optional: true
 
   '@types/nodemailer@7.0.4':
     dependencies:
       '@aws-sdk/client-sesv2': 3.1179.0
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   '@types/qs@6.14.0': {}
 
@@ -10024,27 +10034,27 @@ snapshots:
 
   '@types/send@1.2.1':
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   '@types/serve-static@2.2.0':
     dependencies:
       '@types/http-errors': 2.0.5
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   '@types/signale@1.4.7':
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   '@types/smtp-server@3.5.12':
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
       '@types/nodemailer': 7.0.4
 
   '@types/superagent@8.1.9':
     dependencies:
       '@types/cookiejar': 2.1.5
       '@types/methods': 1.1.4
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
       form-data: 4.0.6
 
   '@types/supertest@6.0.3':
@@ -10065,7 +10075,7 @@ snapshots:
 
   '@types/ws@8.18.2':
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   '@typescript-eslint/eslint-plugin@8.49.0(@typescript-eslint/parser@8.49.0(eslint@9.39.1(jiti@2.6.1))(typescript@5.9.3))(eslint@9.39.1(jiti@2.6.1))(typescript@5.9.3)':
     dependencies:
@@ -10259,7 +10269,7 @@ snapshots:
       obug: 2.1.1
       std-env: 3.10.0
       tinyrainbow: 3.1.1
-      vitest: 4.1.11(@types/node@26.6.5)(@vitest/coverage-v8@4.0.15)(@vitest/ui@4.0.15)(happy-dom@20.14.6)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
+      vitest: 4.1.11(@types/node@24.10.3)(@vitest/coverage-v8@4.0.15)(@vitest/ui@4.0.15)(happy-dom@20.14.6)(vite@8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
     transitivePeerDependencies:
       - supports-color
 
@@ -10272,13 +10282,13 @@ snapshots:
       chai: 6.2.2
       tinyrainbow: 3.1.1
 
-  '@vitest/mocker@4.1.11(vite@8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))':
+  '@vitest/mocker@4.1.11(vite@8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))':
     dependencies:
       '@vitest/spy': 4.1.11
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2)
+      vite: 8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2)
 
   '@vitest/pretty-format@4.0.15':
     dependencies:
@@ -10311,7 +10321,7 @@ snapshots:
       sirv: 3.0.2
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.1
-      vitest: 4.1.11(@types/node@26.6.5)(@vitest/coverage-v8@4.0.15)(@vitest/ui@4.0.15)(happy-dom@20.14.6)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
+      vitest: 4.1.11(@types/node@24.10.3)(@vitest/coverage-v8@4.0.15)(@vitest/ui@4.0.15)(happy-dom@20.14.6)(vite@8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
 
   '@vitest/utils@4.0.15':
     dependencies:
@@ -10593,7 +10603,7 @@ snapshots:
 
   buffer-image-size@0.6.4:
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
 
   bullmq@5.81.5:
     dependencies:
@@ -11830,7 +11840,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  fumadocs-mdx@13.0.5(fumadocs-core@16.0.8(@types/react@19.2.7)(lucide-react@0.553.0(react@19.2.3))(next@16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(next@16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react@19.2.3)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2)):
+  fumadocs-mdx@13.0.5(fumadocs-core@16.0.8(@types/react@19.2.7)(lucide-react@0.553.0(react@19.2.3))(next@16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(next@16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react@19.2.3)(vite@8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2)):
     dependencies:
       '@mdx-js/mdx': 3.1.1
       '@standard-schema/spec': 1.1.0
@@ -11853,7 +11863,7 @@ snapshots:
     optionalDependencies:
       next: 16.4.5(@babel/core@7.28.5)(@types/node@24.10.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       react: 19.2.3
-      vite: 8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2)
+      vite: 8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2)
     transitivePeerDependencies:
       - supports-color
 
@@ -12022,7 +12032,7 @@ snapshots:
 
   happy-dom@20.14.6:
     dependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
       '@types/whatwg-mimetype': 3.0.2
       '@types/ws': 8.18.2
       buffer-image-size: 0.6.4
@@ -14638,7 +14648,8 @@ snapshots:
 
   undici-types@7.16.0: {}
 
-  undici-types@8.9.0: {}
+  undici-types@8.9.0:
+    optional: true
 
   undici@6.29.2: {}
 
@@ -14776,7 +14787,7 @@ snapshots:
       d3-time: 3.1.0
       d3-timer: 3.0.1
 
-  vite@8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2):
+  vite@8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -14784,7 +14795,7 @@ snapshots:
       rolldown: 1.2.14
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
       esbuild: 0.27.1
       fsevents: 2.3.3
       jiti: 2.6.1
@@ -14795,12 +14806,12 @@ snapshots:
     dependencies:
       ts-essentials: 10.1.1(typescript@5.9.3)
       typescript: 5.9.3
-      vitest: 4.1.11(@types/node@26.6.5)(@vitest/coverage-v8@4.0.15)(@vitest/ui@4.0.15)(happy-dom@20.14.6)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
+      vitest: 4.1.11(@types/node@24.10.3)(@vitest/coverage-v8@4.0.15)(@vitest/ui@4.0.15)(happy-dom@20.14.6)(vite@8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
 
-  vitest@4.1.11(@types/node@26.6.5)(@vitest/coverage-v8@4.0.15)(@vitest/ui@4.0.15)(happy-dom@20.14.6)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2)):
+  vitest@4.1.11(@types/node@24.10.3)(@vitest/coverage-v8@4.0.15)(@vitest/ui@4.0.15)(happy-dom@20.14.6)(vite@8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2)):
     dependencies:
       '@vitest/expect': 4.1.11
-      '@vitest/mocker': 4.1.11(vite@8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
+      '@vitest/mocker': 4.1.11(vite@8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2))
       '@vitest/pretty-format': 4.1.11
       '@vitest/runner': 4.1.11
       '@vitest/snapshot': 4.1.11
@@ -14817,10 +14828,10 @@ snapshots:
       tinyexec: 1.0.2
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.1
-      vite: 8.3.4(@types/node@26.6.5)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2)
+      vite: 8.3.4(@types/node@24.10.3)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.2)
       why-is-node-running: 2.3.0
     optionalDependencies:
-      '@types/node': 26.6.5
+      '@types/node': 24.10.3
       '@vitest/coverage-v8': 4.0.15(vitest@4.1.11)
       '@vitest/ui': 4.0.15(vitest@4.1.11)
       happy-dom: 20.14.6

@@ -8,6 +8,15 @@ nodeLinker: hoisted
 
 overrides:
   fumadocs-core: 16.0.8
+  # Plunk Lite: security floors (see PLUNK-LITE.md) that a regenerated lockfile must keep. Each
+  # replaces the range the package asks for, so it is a ceiling too: review them when express,
+  # body-parser or cheerio goes up, and drop the ones no longer needed.
+  '@overnightjs/core>express': ^4.22.3
+  'express@4>body-parser': ~1.20.9
+  'express@4>qs': ~6.16.2
+  'body-parser@1>qs': ~6.16.2
+  'express@5>body-parser': ^2.4.0
+  cheerio>undici: ^6.29.2
 
 # Download pre-built binaries for every platform we build on or for
 supportedArchitectures:
