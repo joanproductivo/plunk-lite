@@ -1,5 +1,7 @@
 import bcrypt from 'bcrypt';
 
+import {prisma} from '../database/prisma.js';
+
 import {UserService} from './UserService.js';
 
 export class AuthService {
@@ -28,10 +30,18 @@ export class AuthService {
   public static async verifyCredentials(email: string, password: string) {
     const user = await UserService.email(email);
 
-    if (!user?.password) {
+    if (!user) {
       return false;
     }
 
-    return await this.verifyHash(password, user.password);
+    // Plunk Lite: the hash comes from the database. The account is cached for a minute under the address
+    // as typed, so the one in it may be that of an old password.
+    const stored = await prisma.user.findUnique({where: {id: user.id}, select: {password: true}});
+
+    if (!stored?.password) {
+      return false;
+    }
+
+    return await this.verifyHash(password, stored.password);
   }
 }
