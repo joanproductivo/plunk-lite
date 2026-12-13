@@ -160,6 +160,7 @@ Rendering itself is deliberately forgiving — nothing about a template can fail
 
 - An unknown variable renders empty.
 - An unknown filter is skipped and the value passes through unchanged.
+- A value that can't be rendered for a contact is left blank, and the rest of the email goes out as written.
 - If a stored template somehow can't be parsed at send time, Plunk falls back to plain `{{variable}}` substitution rather than dropping the email.
 
 ## Notes for existing templates
