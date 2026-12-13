@@ -73,6 +73,13 @@ export class Google {
       return res.redirect(DASHBOARD_URI + '/auth/login?message=Failed to retrieve email from Google');
     }
 
+    // Plunk Lite: an address Google has not confirmed could be anyone's, so it neither signs in nor creates an account
+    if (userInfoResponse.email_verified !== true) {
+      return res.redirect(
+        DASHBOARD_URI + '/auth/login?message=Verify your email address with Google first, then try again',
+      );
+    }
+
     const email = userInfoResponse.email;
 
     let user = await UserService.email(email);
