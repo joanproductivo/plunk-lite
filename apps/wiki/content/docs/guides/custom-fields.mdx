@@ -45,7 +45,7 @@ curl -X PATCH {{API_URL}}/contacts/cnt_abc123 \
 | Primitive      | Stored. Available for templates, segments, workflows.                           |
 | `null`         | Deletes the key from the contact.                                               |
 | `""` (empty)   | Ignored — does not overwrite existing data.                                     |
-| `{ value, persistent: false }` | Used for this send only; not stored on the contact. Good for one-shot codes (password resets, magic links). |
+| `{ value, persistent: false }` | Used for this send, or by the workflows this event starts, as its `value`; not stored on the contact. Good for one-shot codes (password resets, magic links). |
 
 ## Type inference
 

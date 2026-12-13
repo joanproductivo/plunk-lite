@@ -32,7 +32,6 @@ import type {RequestInit, Response} from 'undici';
 import {prisma} from '../database/prisma.js';
 import {errorMessage} from '../database/redis.js';
 import {HttpException} from '../exceptions/index.js';
-import {DASHBOARD_URI} from '../app/constants.js';
 import {POOL_WAIT_TRANSACTION} from '../utils/database.js';
 import {getDateRange, isDateString} from '../utils/dates.js';
 import {readCapped} from '../utils/readCapped.js';
@@ -63,6 +62,7 @@ import {
 } from './WebhookDelivery.js';
 import {WebhookSigningSecrets} from './WebhookSigningSecrets.js';
 import {WorkflowRecoveryService} from './WorkflowRecoveryService.js';
+import {eventData, workflowVariables} from './WorkflowVariables.js';
 
 /** Operators that compare two dates as dates in a condition step */
 const DATE_OPERATORS = ['equals', 'notEquals', 'greaterThan', 'greaterThanOrEqual', 'lessThan', 'lessThanOrEqual'];
@@ -750,30 +750,13 @@ export class WorkflowExecutionService {
       };
     }
 
-    const contactData =
-      contact.data && typeof contact.data === 'object' && !Array.isArray(contact.data)
-        ? (contact.data as Record<string, unknown>)
-        : {};
-
-    // Render template with contact data
-    const executionContext =
-      execution.context && typeof execution.context === 'object' && !Array.isArray(execution.context)
-        ? (execution.context as Record<string, unknown>)
-        : {};
-
-    const variables = {
-      id: contact.id,
-      email: contact.email,
-      ...contactData,
-      ...executionContext,
-      data: contactData,
-      event: executionContext,
-      unsubscribeUrl: `${DASHBOARD_URI}/unsubscribe/${contact.id}`,
-      subscribeUrl: `${DASHBOARD_URI}/subscribe/${contact.id}`,
-      manageUrl: `${DASHBOARD_URI}/manage/${contact.id}`,
+    // Render template with contact and event data
+    const variables = workflowVariables(
+      contact,
+      eventData(execution.context),
       // Plunk Lite: the opt-out page of the template's topic; empty without one or to a custom recipient
-      optOutUrl: optOutUrl(contact.id, step.template, recipientConfig.type === 'CUSTOM'),
-    };
+      optOutUrl(contact.id, step.template, recipientConfig.type === 'CUSTOM'),
+    );
 
     const renderedSubject = renderSubjectTemplate(step.template.subject, variables);
     const renderedBody = markVisualContent(step.template.body, renderTemplate(step.template.body, variables));
@@ -1067,7 +1050,7 @@ export class WorkflowExecutionService {
       contact.data && typeof contact.data === 'object' && !Array.isArray(contact.data)
         ? (contact.data as Record<string, unknown>)
         : {};
-    const context = execution.context || {};
+    const event = eventData(execution.context);
 
     // Resolve the field value (support dot notation)
     // Structure allows access to:
@@ -1084,8 +1067,8 @@ export class WorkflowExecutionService {
         updatedAt: contact.updatedAt.toISOString(),
       },
       data: contactData,
-      workflow: context,
-      event: context, // Alias for easier access to event data
+      workflow: event,
+      event, // Alias for easier access to event data
     };
 
     // Multi-branch mode (switch/case)
@@ -1453,10 +1436,8 @@ export class WorkflowExecutionService {
   /**
    * WEBHOOK step - Call an external webhook.
    *
-   * Renders `{{vars}}` in `url`, header values, and `body`. The variable
-   * scope is a superset of the SEND_EMAIL scope: id, email, contact data,
-   * execution context, and subscribe/unsubscribe/manage URLs — plus a
-   * webhook-only `event` namespace exposing the trigger event payload.
+   * Renders `{{vars}}` in `url`, header values, and `body`, with the variables
+   * of SEND_EMAIL (workflowVariables) except `optOutUrl`, which is empty.
    * `method` is intentionally NOT rendered — it must remain a literal
    * HTTP verb.
    *
@@ -1476,33 +1457,9 @@ export class WorkflowExecutionService {
 
     // Prepare webhook payload
     const contact = execution.contact;
-    const contactData =
-      contact.data && typeof contact.data === 'object' && !Array.isArray(contact.data)
-        ? (contact.data as Record<string, unknown>)
-        : {};
-    const executionContext =
-      execution.context && typeof execution.context === 'object' && !Array.isArray(execution.context)
-        ? (execution.context as Record<string, unknown>)
-        : {};
-    const context = execution.context || {};
 
-    // Render scope: SEND_EMAIL's scope (id, email, contact data, execution
-    // context, subscribe/unsubscribe/manage URLs) plus a webhook-only
-    // `event` namespace carrying the trigger event payload. `method` is
-    // intentionally NOT rendered — it must remain a literal HTTP verb.
-    const variables = {
-      id: contact.id,
-      email: contact.email,
-      ...contactData,
-      ...executionContext,
-      data: contactData,
-      event: context,
-      unsubscribeUrl: `${DASHBOARD_URI}/unsubscribe/${contact.id}`,
-      subscribeUrl: `${DASHBOARD_URI}/subscribe/${contact.id}`,
-      manageUrl: `${DASHBOARD_URI}/manage/${contact.id}`,
-      // Plunk Lite: no template, so no opt-out topic; set so the contact's own data cannot fill it
-      optOutUrl: '',
-    };
+    // Plunk Lite: no template, so no opt-out topic; set so the contact's own data cannot fill it
+    const variables = workflowVariables(contact, eventData(execution.context), '');
 
     const renderedUrl = renderTextTemplate(url, variables);
     const renderedHeaders = headers
@@ -1514,7 +1471,7 @@ export class WorkflowExecutionService {
       contact: {
         email: contact.email,
         subscribed: contact.subscribed,
-        data: contactData,
+        data: variables.data,
       },
       workflow: {
         id: execution.workflow.id,
@@ -1524,7 +1481,7 @@ export class WorkflowExecutionService {
         id: execution.id,
         startedAt: execution.startedAt,
       },
-      event: context, // Include event data that triggered the workflow
+      event: variables.event, // Include event data that triggered the workflow
     };
 
     // Plunk Lite: the body is serialized once, so that what is signed is byte for byte what is sent

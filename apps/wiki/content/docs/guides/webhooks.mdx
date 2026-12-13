@@ -94,14 +94,14 @@ After the trigger, add a **Webhook** step and configure it:
 
 ### Use variables in the request (optional)
 
-The `url`, header values, and `body` all support `{{variable}}` interpolation. The available scope is the same as `SEND_EMAIL` templates, plus a webhook-only `event` namespace exposing the trigger event payload:
+The `url`, header values, and `body` all support `{{variable}}` interpolation. The available scope is the same as `SEND_EMAIL` templates:
 
 | Variable                                                  | Value                                                                       |
 | --------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `{{id}}`, `{{email}}`                                     | The contact's ID and email.                                                 |
+| `{{id}}`, `{{email}}`                                     | The contact's ID and email, also when the event or the contact's `data` has those keys. |
 | `{{<key>}}` (top-level)                                   | Any key from the contact's `data` JSON (e.g. `{{firstName}}`, `{{plan}}`).  |
 | `{{data.<key>}}`                                          | The same contact data, addressed via the `data` namespace.                  |
-| `{{event.<key>}}`                                         | Webhook-only. Fields from the trigger event payload (e.g. `{{event.subject}}`). |
+| `{{event.<key>}}`                                         | Fields from the trigger event payload (e.g. `{{event.subject}}`). One sent as `{ value, persistent: false }` is its `value`. |
 | `{{<key>}}` (from execution context)                      | Keys passed in as `context` when starting a `MANUAL` execution.             |
 | `{{unsubscribeUrl}}`, `{{subscribeUrl}}`, `{{manageUrl}}` | Per-contact subscription management URLs.                                   |
 
