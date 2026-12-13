@@ -27,9 +27,10 @@ describe('CampaignService - idempotent batches', () => {
     vi.restoreAllMocks();
   });
 
-  async function sendingCampaign() {
+  async function sendingCampaign(body?: string) {
     const campaign = await factories.createCampaign({
       projectId,
+      body,
       status: CampaignStatus.SENDING,
       audienceType: CampaignAudienceType.ALL,
     });
@@ -77,6 +78,28 @@ describe('CampaignService - idempotent batches', () => {
     for (const email of emails) {
       expect(email.id).toBe(CampaignService.emailIdFor(campaign.id, generation, email.contactId));
     }
+  });
+
+  it("keeps one contact's data from breaking the email of the rest (Plunk Lite)", async () => {
+    const campaign = await sendingCampaign(
+      '<p>Hola {{firstName}}{% if plan == "pro" %}, eres {{plan | upcase}}{% endif %}.</p>',
+    );
+    const contacts = await prisma.contact.findMany({where: {projectId}, orderBy: {id: 'asc'}});
+    await prisma.contact.updateMany({where: {projectId}, data: {data: {firstName: 'Ana', plan: 'pro'}}});
+    // The batch goes by id, so the one Liquid cannot write comes first
+    await prisma.contact.update({
+      where: {id: contacts[0]!.id},
+      data: {data: {firstName: {toString: 'x'}, plan: 'pro'}},
+    });
+
+    await CampaignService.processBatch(batch(campaign.id, campaign.sentAt!.getTime()));
+
+    const emails = await prisma.email.findMany({where: {campaignId: campaign.id}, orderBy: {contactId: 'asc'}});
+    expect(emails.map(email => /<p>Hola.*?<\/p>/.exec(email.body)?.[0])).toEqual([
+      '<p>Hola , eres PRO.</p>',
+      '<p>Hola Ana, eres PRO.</p>',
+      '<p>Hola Ana, eres PRO.</p>',
+    ]);
   });
 
   it('queues an email again when an earlier run created it but died before queueing it', async () => {

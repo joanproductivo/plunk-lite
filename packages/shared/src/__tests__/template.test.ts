@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {renderEngine} from '../template/engine.js';
+import {TEMPLATE_RENDER_LIMIT_MS} from '../template/engine.js';
 import {clearTemplateCache, compileTemplate, renderTemplate, validateTemplate} from '../template/index.js';
 
 /**
@@ -294,43 +294,20 @@ describe('renderTemplate', () => {
       expect(renderTemplate('[{{profile.constructor}}][{{profile.__proto__}}]', {profile: {}})).toBe('[][]');
     });
 
-    it('aborts a runaway loop instead of blocking the worker', () => {
-      const result = renderTemplate('{% for i in (1..100000000) %}x{% endfor %}', {});
-
-      // Falls back to legacy substitution, which leaves the tag as literal text.
-      expect(result).toContain('{% for i in (1..100000000) %}');
-      expect(console.warn).toHaveBeenCalled();
+    it('leaves out a loop past the memory limit instead of blocking the worker (Plunk Lite)', () => {
+      expect(renderTemplate('a{% for i in (1..100000000) %}x{% endfor %}b', {})).toBe('ab');
+      expect(console.warn).toHaveBeenCalledTimes(1);
     });
 
-    it('stops re-running a template that blew a runtime limit', () => {
-      // A campaign renders the same body once per recipient. Without a latch, every one
-      // of them re-enters the engine and spends the budget again before falling back.
-      const renderSync = vi.spyOn(renderEngine, 'renderSync').mockImplementation(() => {
-        throw new Error('memory alloc limit exceeded');
-      });
+    it('gives a template that ran out of time little more of it (Plunk Lite)', () => {
+      const template = '{% for i in (1..3000) %}{% for j in (1..3000) %}x{% endfor %}{% endfor %}';
 
-      for (let recipient = 0; recipient < 5; recipient += 1) {
-        expect(renderTemplate('{{name}} x', {name: 'Ada'})).toBe('Ada x');
-      }
+      // Falls back to legacy substitution, which leaves the tags as literal text
+      expect(renderTemplate(template, {})).toBe(template);
 
-      expect(renderSync).toHaveBeenCalledTimes(1);
-      renderSync.mockRestore();
-    });
-
-    it('latches per template, not globally', () => {
-      const renderSync = vi.spyOn(renderEngine, 'renderSync');
-      let calls = 0;
-      renderSync.mockImplementation(() => {
-        calls += 1;
-        throw new Error('memory alloc limit exceeded');
-      });
-
-      renderTemplate('{{name}} first', {name: 'Ada'});
-      renderTemplate('{{name}} second', {name: 'Ada'});
-
-      // Each template gets its own chance; one failing does not poison its neighbour.
-      expect(calls).toBe(2);
-      renderSync.mockRestore();
+      const start = performance.now();
+      renderTemplate(template, {});
+      expect(performance.now() - start).toBeLessThan(TEMPLATE_RENDER_LIMIT_MS);
     });
   });
 

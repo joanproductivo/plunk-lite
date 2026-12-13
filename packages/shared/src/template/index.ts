@@ -1,11 +1,13 @@
-import {LiquidError, type Template} from 'liquidjs';
+import {Context, LiquidError, type Template} from 'liquidjs';
 
 import {
+  RENDER_FAILURE,
   renderEngine,
   SCOPE_ALIAS,
   subjectRenderEngine,
   type TemplateMode,
   textRenderEngine,
+  TIGHT_LIMITS,
   validationEngine,
 } from './engine.js';
 import {renderLegacyTemplate} from './legacy.js';
@@ -66,19 +68,20 @@ export interface TemplateValidationResult {
 const MAX_CACHE_ENTRIES = 32;
 const MAX_CACHEABLE_LENGTH = 200_000;
 
-/** Cap on distinct templates we remember having warned about. */
+/** Cap on distinct warnings we remember having logged. */
 const MAX_REPORTED_SOURCES = 64;
 
-/**
- * `renderFailed` latches the first render-time failure (a runtime limit hit, e.g. an
- * unbounded loop). It lives on the cached parse result rather than in a `compileTemplate`
- * closure because the per-email call sites re-compile the same source for every
- * recipient, so a closure-local flag would reset on each one and every recipient would
- * pay the render budget again.
- */
-type ParseResult =
-  | {templates: Template[]; renderFailed: boolean; error?: undefined}
-  | {templates?: undefined; renderFailed?: undefined; error: Error};
+interface ParsedTemplate {
+  templates: Template[];
+  /**
+   * Set once a recipient's data makes the template slow. It lives on the cached parse result
+   * rather than in a `compileTemplate` closure because the per-email call sites re-compile the
+   * same source for every recipient, so a closure-local value would reset on each one.
+   */
+  limits?: typeof TIGHT_LIMITS;
+}
+
+type ParseResult = (ParsedTemplate & {error?: undefined}) | {error: Error};
 
 const ENGINES = {html: renderEngine, subject: subjectRenderEngine, text: textRenderEngine};
 
@@ -88,29 +91,30 @@ const parseCaches: Record<TemplateMode, Map<string, ParseResult>> = {
   text: new Map(),
 };
 
-/** Bounded set of template sources already reported, so a bad template logs once. */
+/** Bounded set of what was already logged of each template, so a bad template logs once. */
 const reportedSources = new Set<string>();
 
-function reportOnce(source: string, stage: string, error: unknown): void {
-  if (reportedSources.has(source)) {
+function reportOnce(source: string, outcome: string, error: unknown): void {
+  const key = `${outcome}\n${source}`;
+  if (reportedSources.has(key)) {
     return;
   }
 
   if (reportedSources.size >= MAX_REPORTED_SOURCES) {
     reportedSources.clear();
   }
-  reportedSources.add(source);
+  reportedSources.add(key);
 
   const message = error instanceof Error ? error.message : String(error);
   // console rather than signale: @plunk/shared also runs in the browser (editor preview).
-  console.warn(`[TEMPLATE] Failed to ${stage} template, falling back to plain variable substitution: ${message}`);
+  console.warn(`[TEMPLATE] ${outcome}: ${message}`);
 }
 
 function parse(source: string, mode: TemplateMode): ParseResult {
   try {
-    return {templates: ENGINES[mode].parse(preprocessTemplate(source)), renderFailed: false};
+    return {templates: ENGINES[mode].parse(preprocessTemplate(source))};
   } catch (error) {
-    reportOnce(source, 'parse', error);
+    reportOnce(source, 'Failed to parse template, falling back to plain variable substitution', error);
     return {error: error instanceof Error ? error : new Error(String(error))};
   }
 }
@@ -159,6 +163,29 @@ function buildScope(variables: Record<string, unknown>): Record<string, unknown>
   return scope;
 }
 
+/** Renders with Liquid, leaving blank what fails. Throws only when it runs out of time. */
+function renderLiquid(
+  source: string,
+  parsed: ParsedTemplate,
+  variables: Record<string, unknown>,
+  mode: TemplateMode,
+): string {
+  const engine = ENGINES[mode];
+  const start = performance.now();
+  const context = new Context(buildScope(variables), engine.options, {sync: true, ...parsed.limits});
+  const output = String(engine.renderSync(parsed.templates, context));
+
+  const failure: unknown = context.getRegister(RENDER_FAILURE);
+  if (failure) {
+    reportOnce(source, 'Left blank the part of a template that failed', failure);
+    // Thousands of failures take time too
+    if (performance.now() - start > TIGHT_LIMITS.renderLimit) {
+      parsed.limits = TIGHT_LIMITS;
+    }
+  }
+  return output;
+}
+
 function compile(source: string, mode: TemplateMode): CompiledTemplate {
   const parsed = parseCached(source, mode);
 
@@ -170,27 +197,21 @@ function compile(source: string, mode: TemplateMode): CompiledTemplate {
     };
   }
 
-  return {
-    source,
-    valid: true,
-    render: variables => {
-      // A template that already blew a runtime limit will blow it again for every other
-      // recipient, so stop asking. Retrying spends the render budget per contact on a
-      // campaign that is going out through the legacy renderer regardless.
-      if (parsed.renderFailed) {
-        return renderLegacyTemplate(source, variables, mode);
+  const render = (variables: Record<string, unknown>): string => {
+    try {
+      return renderLiquid(source, parsed, variables, mode);
+    } catch (error) {
+      if (!parsed.limits) {
+        // One recipient's data may be what took so long: try with less, and keep the template for the rest
+        parsed.limits = TIGHT_LIMITS;
+        return render(variables);
       }
-
-      try {
-        return String(ENGINES[mode].renderSync(parsed.templates, buildScope(variables)));
-      } catch (error) {
-        // A render error means a runtime limit was hit (e.g. an unbounded loop).
-        parsed.renderFailed = true;
-        reportOnce(source, 'render', error);
-        return renderLegacyTemplate(source, variables, mode);
-      }
-    },
+      reportOnce(source, 'Failed to render template, falling back to plain variable substitution', error);
+      return renderLegacyTemplate(source, variables, mode);
+    }
   };
+
+  return {source, valid: true, render};
 }
 
 /**
@@ -201,7 +222,8 @@ function compile(source: string, mode: TemplateMode): CompiledTemplate {
  *
  * Never throws: a template that fails to parse falls back to plain `{{variable}}`
  * substitution, and `valid` reports which path it took. Use `validateTemplate` to
- * surface syntax errors to the author.
+ * surface syntax errors to the author. What a recipient's data breaks is left blank, and
+ * only running out of time falls back too, for that recipient.
  */
 export function compileTemplate(source: string): CompiledTemplate {
   return compile(source, 'html');
