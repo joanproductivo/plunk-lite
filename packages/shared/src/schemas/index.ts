@@ -4,6 +4,7 @@ import {CONTACT_SUBSCRIPTION_STATUSES, SNOOZE_DURATIONS} from '@plunk/types';
 import {z} from 'zod';
 
 import {DATE_WAIT_IF_LATE, DATE_WAIT_MAX_SPREAD_MINUTES, dateWaitProblem} from '../dateWait.js';
+import {normalizeDomain} from '../domain.js';
 import {
   CAMPAIGN_EXCLUDED_SEGMENTS_MAX,
   REQUEST_SEGMENTS_MAX,
@@ -628,8 +629,8 @@ export const DomainSchemas = {
     projectId: uuid,
     domain: z
       .string()
-      .min(3)
-      .max(253)
+      .transform(normalizeDomain)
+      .pipe(z.string().min(3).max(253))
       .refine(
         value => {
           // Basic domain validation regex

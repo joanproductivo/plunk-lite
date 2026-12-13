@@ -505,6 +505,16 @@ describe('Webhooks - SES event notifications', () => {
       expect(await prisma.email.count({where: {projectId, sourceType: 'INBOUND'}})).toBe(1);
     });
 
+    // Plunk Lite: SES passes the recipient on as the sender typed it
+    it('finds the domain of an inbound email whatever its case', async () => {
+      await factories.createDomain({projectId, domain: 'acme-inbound.test'});
+
+      const captured = await post(inbound('customer@example.test', 'Hello@ACME-Inbound.test'));
+
+      expect(captured.status).toBe(200);
+      expect(await prisma.email.count({where: {projectId, sourceType: 'INBOUND'}})).toBe(1);
+    });
+
     // Plunk Lite: writing in is not asking for the newsletter
     it('creates a new sender unsubscribed, and leaves an existing contact as it was', async () => {
       await factories.createDomain({projectId, domain: 'acme-inbound.test'});
