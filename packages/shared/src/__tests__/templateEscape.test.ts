@@ -258,8 +258,11 @@ describe('escaped Liquid output', () => {
     expect(liquid.CaptureTag.prototype.render).toBeTypeOf('function');
     expect(liquid.CycleTag.prototype.render).toBeTypeOf('function');
     expect(liquid.EchoTag.prototype.render).toBeTypeOf('function');
+    expect(liquid.Context.prototype.getRegister).toBeTypeOf('function');
+    expect(new liquid.Liquid().renderer.renderTemplates).toBeTypeOf('function');
     expect(liquid.filters.escape).toBeTypeOf('function');
     expect(liquid.filters.escape_once).toBeTypeOf('function');
+    expect(liquid.filters.array_to_sentence_string).toBeTypeOf('function');
     const engine = new liquid.Liquid();
     const [output] = engine.parse('{{ a | upcase }}') as unknown as [{value: {filters: {raw: boolean}[]}}];
     expect(output.value.filters).toHaveLength(1);

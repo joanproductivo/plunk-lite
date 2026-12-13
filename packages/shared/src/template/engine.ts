@@ -8,7 +8,9 @@ import {
   Filter,
   filters,
   Liquid,
+  type Template,
   toValue,
+  toValueSync,
 } from 'liquidjs';
 
 import {withoutCustomHtmlPatterns} from './emailDocument.js';
@@ -32,6 +34,12 @@ const BLOCKED_TAGS = ['include', 'render', 'layout'] as const;
 export const TEMPLATE_PARSE_LIMIT = 2_000_000;
 export const TEMPLATE_RENDER_LIMIT_MS = 1_000;
 export const TEMPLATE_MEMORY_LIMIT = 10_000_000;
+
+/**
+ * What a template gets once one recipient's data has made it slow: far above what an email
+ * takes, and little enough that more recipients like that one do not stall the worker.
+ */
+export const TIGHT_LIMITS = {renderLimit: 250, memoryLimit: 1_000_000};
 
 /**
  * Key under which the render scope references itself. Liquid has no syntax for
@@ -91,6 +99,11 @@ interface FilterScope {
 type HtmlFilter = (this: FilterScope, value: unknown) => string;
 const liquidEscape = filters.escape as unknown as HtmlFilter;
 const liquidEscapeOnce = filters.escape_once as unknown as HtmlFilter;
+const liquidSentence = filters.array_to_sentence_string as unknown as (
+  this: FilterScope,
+  value: unknown[],
+  connector?: string,
+) => string;
 
 // Liquid's own escape (`& < > " '`, counted against the memory limit), with braces as
 // entities on top so a second render of the body finds no tag in a contact's data, and
@@ -235,6 +248,69 @@ function registerSubjectNeutralizing(engine: Liquid): void {
   engine.registerFilter('raw', {raw: true, handler: (value: unknown) => neutralizeLiquid(toText(value))});
 }
 
+/** Context register holding the first piece a render had to leave blank (see `blankFailures`). */
+export const RENDER_FAILURE = 'plunkRenderFailure';
+
+/**
+ * A piece that cannot be rendered for a contact (a value with no text form, `url_decode` of
+ * "100%", a range past the memory limit) is left blank, and the rest of the template goes on.
+ * Tags render what they hold through here too, so a failure stays inside its loop or condition.
+ * What the piece was to set is blank as well: left unset, it would be read from the contact's data
+ * of that name, which `| raw` writes unescaped. Only running out of time stops a render.
+ */
+function blankFailures(engine: Liquid): void {
+  const {renderer} = engine;
+  const renderTemplates = renderer.renderTemplates.bind(renderer);
+
+  renderer.renderTemplates = function* (templates, ctx, emitter = textEmitter()) {
+    // Private in Liquid's typings: what each loop around this piece has in scope
+    const {scopes} = ctx as unknown as {scopes: unknown[]};
+    // Liquid looks at the clock once per piece, so never in a loop with nothing inside
+    ctx.renderLimit.check(performance.now());
+
+    for (const template of templates) {
+      const depth = scopes.length;
+      try {
+        yield renderTemplates([template], ctx, emitter);
+      } catch (error) {
+        try {
+          ctx.renderLimit.check(performance.now());
+        } catch {
+          // As it came, with the line it happened on
+          throw error;
+        }
+        // What failed may have left its own scope on top, hiding the names of the loops around it
+        scopes.length = depth;
+        for (const name of namesSetBy(template)) {
+          ctx.bottom()[name] = null;
+        }
+        // Keeps the first one
+        ctx.getRegister(RENDER_FAILURE, error);
+      }
+      if (ctx.breakCalled || ctx.continueCalled) {
+        break;
+      }
+    }
+    return emitter.buffer;
+  };
+}
+
+// What `assign` and `capture` set in a piece of a template, at any depth
+function namesSetBy(template: Template): string[] {
+  const inside = template.children ? toValueSync(template.children(false, true)) : [];
+  return [...Array.from(template.localScope?.() ?? [], ({content}) => content), ...inside.flatMap(namesSetBy)];
+}
+
+// Liquid's own emitter, which is not exported
+function textEmitter(): Emitter {
+  return {
+    buffer: '',
+    write(html: unknown) {
+      this.buffer += toText(html);
+    },
+  };
+}
+
 const OUTPUT_ESCAPE = {html: escapeOutput, subject: subjectOutput, text: renderArrayAsListItems};
 
 function createEngine({strictFilters, mode}: {strictFilters: boolean; mode: TemplateMode}): Liquid {
@@ -257,6 +333,14 @@ function createEngine({strictFilters, mode}: {strictFilters: boolean; mode: Temp
     renderLimit: TEMPLATE_RENDER_LIMIT_MS,
     memoryLimit: TEMPLATE_MEMORY_LIMIT,
     outputEscape: OUTPUT_ESCAPE[mode],
+  });
+
+  blankFailures(engine);
+
+  // Only for lists: Liquid's own loops as many times as `length` says, which for a contact's
+  // `{"length": 1e12}` has no end. Anything else is written as it is
+  engine.registerFilter('array_to_sentence_string', function (this: FilterScope, value: unknown, connector?: string) {
+    return Array.isArray(value) ? liquidSentence.call(this, value, connector) : value;
   });
 
   for (const name of BLOCKED_TAGS) {
