@@ -17,13 +17,16 @@
     "test:coverage": "vitest --coverage",
     "test:run": "vitest run"
   },
-  "resolutions": {
-    "fumadocs-core": "16.0.8"
-  },
   "//zod": "apps/mcp needs zod 4 (the MCP SDK requires it) while the rest of the monorepo is on zod 3. Declaring zod 3 here keeps it as the hoisted root copy so packages that import zod without declaring it — @hookform/resolvers in web, and anything else that relies on hoisting — keep resolving 3. zod 4 nests under apps/mcp. Remove this only when the whole repo moves to zod 4.",
+  "//@types/node": "apps/api and packages/email use Node's types without declaring them, so they get the root copy. Declaring 24 here keeps it on the Node version the image runs; without it the root copy is the newest one any dependency brings. Move it together with the Node version in the Dockerfile.",
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@formatjs/cli": "^6.7.4",
+    "@plunk/db": "workspace:*",
+    "@plunk/email": "workspace:*",
+    "@plunk/shared": "workspace:*",
+    "@plunk/types": "workspace:*",
+    "@types/node": "^24.10.0",
     "@types/supertest": "^6.0.3",
     "@vitest/coverage-v8": "^4.0.14",
     "@vitest/ui": "^4.0.14",
@@ -47,9 +50,5 @@
   "engines": {
     "node": ">=24.24.0"
   },
-  "packageManager": "yarn@4.9.1",
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ]
+  "packageManager": "pnpm@10.33.3"
 }

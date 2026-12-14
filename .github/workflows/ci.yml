@@ -48,14 +48,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Reads the version from packageManager; must run before setup-node can cache the store
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '24.24.0'
-          cache: 'yarn'
+          cache: 'pnpm'
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Tune Postgres for ephemeral CI workload
         env:
@@ -107,16 +111,16 @@ jobs:
           EOF
 
       - name: Build shared packages
-        run: yarn build --filter="@plunk/db" --filter="@plunk/types" --filter="@plunk/shared" --filter="@plunk/email"
+        run: pnpm build --filter="@plunk/db" --filter="@plunk/types" --filter="@plunk/shared" --filter="@plunk/email"
 
       - name: Generate Prisma Client
-        run: yarn workspace @plunk/db db:generate
+        run: pnpm --filter @plunk/db db:generate
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/plunk_test
           DIRECT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/plunk_test
 
       - name: Run database migrations
-        run: yarn workspace @plunk/db migrate:prod
+        run: pnpm --filter @plunk/db migrate:prod
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/plunk_test
           DIRECT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/plunk_test
@@ -150,7 +154,7 @@ jobs:
         # and `shell: bash` adds pipefail, so that tee does not hide a failure.
         shell: bash
         run: |
-          yarn test:run --retry=2 --reporter=verbose | tee test-output.log
+          pnpm test:run --retry=2 --reporter=verbose | tee test-output.log
           # Vitest colours its output here too
           if sed 's/\x1b\[[0-9;]*m//g' test-output.log | grep -F '(retry x' > retried.log; then
             echo "::warning::$(wc -l < retried.log) tests only passed on a retry: see the job summary"
@@ -182,14 +186,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Reads the version from packageManager; must run before setup-node can cache the store
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '24.24.0'
-          cache: 'yarn'
+          cache: 'pnpm'
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Setup minimal env (for build)
         run: |
@@ -223,11 +231,11 @@ jobs:
           EOF
 
       - name: Build shared packages
-        run: yarn build --filter="@plunk/db" --filter="@plunk/types" --filter="@plunk/shared" --filter="@plunk/email"
+        run: pnpm build --filter="@plunk/db" --filter="@plunk/types" --filter="@plunk/shared" --filter="@plunk/email"
 
       - name: Run linter
         # What the image carries: the landing page and the wiki are not in Plunk Lite's
-        run: yarn lint --filter=api --filter=web --filter=@plunk/mcp
+        run: pnpm lint --filter=api --filter=web --filter=@plunk/mcp
 
       - name: Type check
-        run: yarn build --filter=api --filter=web --filter=@plunk/mcp
+        run: pnpm build --filter=api --filter=web --filter=@plunk/mcp

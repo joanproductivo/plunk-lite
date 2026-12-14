@@ -234,8 +234,8 @@ and creates a new contact subscribed unless the call passes `subscribed: false`:
 ## Development
 
 ```bash
-yarn workspace @plunk/mcp build
-yarn vitest run apps/mcp
+pnpm --filter @plunk/mcp build
+pnpm vitest run apps/mcp
 
 # Explore the server interactively
 PLUNK_API_KEY=sk_… npx @modelcontextprotocol/inspector node apps/mcp/dist/index.js
