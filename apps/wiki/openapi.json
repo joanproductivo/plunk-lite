@@ -521,8 +521,8 @@
                 "errors": [
                   {
                     "field": "to",
-                    "message": "Invalid email",
-                    "code": "invalid_string"
+                    "message": "Invalid email address",
+                    "code": "invalid_format"
                   }
                 ],
                 "suggestion": "Please check the API documentation for the correct request format."
