@@ -1,9 +1,5 @@
 import {canScopeWaitToExecution} from '@plunk/shared';
 import {
-  Command,
-  CommandGroup,
-  CommandItem,
-  CommandList,
   Input,
   Label,
   Select,
@@ -15,9 +11,11 @@ import {
 } from '@plunk/ui';
 import {useState} from 'react';
 import {toast} from 'sonner';
-import useSWR from 'swr';
 
-import {type EditStepDialogProps, getStepConfig, StepDialogShell, useStepUpdate} from './shared';
+import {getStepConfig} from '../../lib/workflowProblems';
+import {EventNameInput} from '../EventNameInput';
+
+import {type EditStepDialogProps, StepDialogShell, useStepUpdate} from './shared';
 
 type TimeUnit = 'minutes' | 'hours' | 'days';
 
@@ -48,28 +46,39 @@ function deriveTimeoutAmountUnit(timeoutSeconds: number): {amount: string; unit:
   if (timeoutSeconds % SECONDS_PER_UNIT.minutes === 0) {
     return {amount: String(timeoutSeconds / SECONDS_PER_UNIT.minutes), unit: 'minutes'};
   }
-  return {amount: String(Math.round(timeoutSeconds / SECONDS_PER_UNIT.hours)), unit: 'hours'};
+  // At least one: a 0 would read as no time limit
+  return {amount: String(Math.max(1, Math.round(timeoutSeconds / SECONDS_PER_UNIT.minutes))), unit: 'minutes'};
 }
 
 export function WaitForEventStepDialog({step, workflowId, open, onOpenChange, onSuccess}: EditStepDialogProps) {
   const config = getStepConfig(step);
 
-  // A saved 0 means no time limit and stays 0; a new step still proposes one day
-  const initialTimeout = deriveTimeoutAmountUnit(config.timeout === 0 ? 0 : Number(config.timeout) || 86400);
+  // Without a timeout, or with 0, the wait has no time limit; only a new step proposes one day
+  const initialTimeout = deriveTimeoutAmountUnit(Number(config.timeout) || (config.eventName ? 0 : 86400));
   const initialUnit: TimeUnit = isTimeUnit(initialTimeout.unit) ? initialTimeout.unit : 'days';
 
   const [name, setName] = useState(step.name);
   const [eventName, setEventName] = useState(String(config.eventName ?? ''));
-  const [eventPopoverOpen, setEventPopoverOpen] = useState(false);
   const [timeoutAmount, setTimeoutAmount] = useState(initialTimeout.amount);
   const [timeoutUnit, setTimeoutUnit] = useState<TimeUnit>(initialUnit);
   const [onlyThisExecution, setOnlyThisExecution] = useState(config.scope === 'execution');
 
-  const {data: eventNamesData} = useSWR<{eventNames: string[]}>(open ? '/events/names' : null, {
-    revalidateOnFocus: false,
-  });
+  const amount = parseInt(timeoutAmount, 10);
+  // A time limit this dialog can't show whole (90 seconds) stays as it was unless it is changed
+  const timeout =
+    typeof config.timeout === 'number' && timeoutAmount === initialTimeout.amount && timeoutUnit === initialUnit
+      ? config.timeout
+      : amount > 0
+        ? amount * SECONDS_PER_UNIT[timeoutUnit]
+        : 0;
+  // The scope only applies to email events an execution's own emails produce
+  const scoped = onlyThisExecution && canScopeWaitToExecution(eventName);
 
-  const {update, isSubmitting} = useStepUpdate(workflowId, step.id);
+  const {update, isSubmitting} = useStepUpdate(workflowId, step, {
+    eventName,
+    timeout,
+    ...(scoped ? {scope: 'execution'} : {}),
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,32 +88,18 @@ export function WaitForEventStepDialog({step, workflowId, open, onOpenChange, on
       return;
     }
 
-    const amount = parseInt(timeoutAmount, 10);
     if (amount > MAX_BY_UNIT[timeoutUnit]) {
       toast.error(`Timeout cannot exceed 365 days (${MAX_BY_UNIT[timeoutUnit]} ${timeoutUnit})`);
       return;
     }
 
-    const timeoutSeconds = amount > 0 ? amount * SECONDS_PER_UNIT[timeoutUnit] : 0;
-
-    // The scope only applies to email events an execution's own emails produce
-    const scoped = onlyThisExecution && canScopeWaitToExecution(eventName);
-
-    const ok = await update({
-      name,
-      config: {eventName, timeout: timeoutSeconds, ...(scoped ? {scope: 'execution'} : {})},
-    });
+    const ok = await update(name);
 
     if (ok) {
       onOpenChange(false);
       onSuccess();
     }
   };
-
-  const filteredEventNames = eventNamesData?.eventNames?.filter(
-    n => !eventName || n.toLowerCase().includes(eventName.toLowerCase()),
-  );
-  const showCustomEntry = eventName.trim() && !eventNamesData?.eventNames?.some(n => n === eventName.trim());
 
   return (
     <StepDialogShell
@@ -118,60 +113,15 @@ export function WaitForEventStepDialog({step, workflowId, open, onOpenChange, on
     >
       <div className="space-y-4">
         <div>
-          <Label htmlFor="editEventName">Event name</Label>
-          <div className="relative">
-            <Input
-              id="editEventName"
-              type="text"
-              value={eventName}
-              onChange={e => {
-                setEventName(e.target.value);
-                setEventPopoverOpen(true);
-              }}
-              onFocus={() => setEventPopoverOpen(true)}
-              onBlur={() => {
-                setTimeout(() => setEventPopoverOpen(false), 150);
-              }}
-              required
-              placeholder="e.g., email.click, user.upgraded"
-              className="mt-1.5"
-              autoComplete="off"
-            />
-            {eventPopoverOpen && ((eventNamesData?.eventNames?.length ?? 0) > 0 || eventName.trim()) && (
-              <div className="absolute z-50 w-full mt-1 rounded-md border border-neutral-200 bg-white shadow-md">
-                <Command>
-                  <CommandList>
-                    <CommandGroup>
-                      {filteredEventNames?.map(n => (
-                        <CommandItem
-                          key={n}
-                          value={n}
-                          onSelect={() => {
-                            setEventName(n);
-                            setEventPopoverOpen(false);
-                          }}
-                        >
-                          {n}
-                        </CommandItem>
-                      ))}
-                      {showCustomEntry && (
-                        <CommandItem
-                          key="__custom__"
-                          value={eventName.trim()}
-                          onSelect={() => {
-                            setEventName(eventName.trim());
-                            setEventPopoverOpen(false);
-                          }}
-                        >
-                          Use &ldquo;{eventName.trim()}&rdquo;
-                        </CommandItem>
-                      )}
-                    </CommandGroup>
-                  </CommandList>
-                </Command>
-              </div>
-            )}
-          </div>
+          <Label htmlFor="editEventName" className="mb-1.5 block">
+            Event name
+          </Label>
+          <EventNameInput
+            id="editEventName"
+            value={eventName}
+            onChange={setEventName}
+            placeholder="e.g., email.click, user.upgraded"
+          />
         </div>
 
         {canScopeWaitToExecution(eventName) && (

@@ -23,21 +23,35 @@ import {ArrowLeft, Check, Copy, Database, ExternalLink, MailCheck, Save, Setting
 import Link from 'next/link';
 import {NextSeo} from 'next-seo';
 import {useRouter} from 'next/router';
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {KeyValueEditor} from '../../components/KeyValueEditor';
 import {ActivityFeed} from '../../components/ActivityFeed';
 import {ContactSegmentsCard} from '../../components/contacts/ContactSegmentsCard';
+import {type CustomData, customDataChanges, reservedField} from '../../lib/customData';
 import {network} from '../../lib/network';
 import {formatSnoozedUntil, suppressedLabel, suppressionReasonLabel} from '../../lib/contactStatus';
 import {toast} from 'sonner';
 import useSWR, {useSWRConfig} from 'swr';
-import {ContactSchemas} from '@plunk/shared';
+import type {ContactSchemas} from '@plunk/shared';
 import dayjs from 'dayjs';
 
+/** What has been touched on the page and is still to be saved. Everything else shows the contact as it is. */
+interface ContactDraft {
+  email?: string;
+  subscribed?: boolean;
+  /** `saved` is the data the editor started from: a field the API adds meanwhile is not in it, so not removed */
+  data?: {saved: CustomData | null; edited: CustomData | null};
+}
+
 export default function ContactDetailPage() {
+  const {id} = useRouter().query;
+  // Remounted for another contact, so nothing typed for one is saved on the other
+  return <ContactDetail key={id as string} id={id as string | undefined} />;
+}
+
+function ContactDetail({id}: {id: string | undefined}) {
   const router = useRouter();
-  const {id} = router.query;
   const {
     data: contact,
     mutate,
@@ -52,34 +66,39 @@ export default function ContactDetailPage() {
   >(id ? `/contacts/${id}` : null);
   const {mutate: mutateKey} = useSWRConfig();
 
-  const [email, setEmail] = useState('');
-  const [subscribed, setSubscribed] = useState(true);
-  const [customData, setCustomData] = useState<Record<string, string | number | boolean> | null>(null);
+  const [draft, setDraft] = useState<ContactDraft>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (contact) {
-      setEmail(contact.email);
-      setSubscribed(contact.subscribed);
-      setCustomData(contact.data as Record<string, string | number | boolean> | null);
-    }
-  }, [contact]);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
 
+    const {data, ...changes} = draft;
+    const dataChanges = data ? customDataChanges(data.saved, data.edited) : {};
+    const hasDataChanges = Object.keys(dataChanges).length > 0;
+    if (Object.keys(changes).length === 0 && !hasDataChanges) {
+      toast.info('No changes to save');
+      return;
+    }
+    const reserved = reservedField(dataChanges);
+    if (reserved) {
+      toast.error(`“${reserved}” is a reserved name. Give the field another one.`);
+      return;
+    }
+
+    // The form is inert meanwhile, so nothing typed while it is saved is lost
+    setIsSubmitting(true);
     try {
-      await network.fetch<
-        {
-          success: boolean;
-        },
-        typeof ContactSchemas.create
-      >('PATCH', `/contacts/${id}`, {email, subscribed, data: customData});
+      // Plunk Lite: only what was touched. `subscribed` alone would end a pause or withdraw a
+      // sign-up still to confirm, so it goes only when its switch was used.
+      const updated = await network.fetch<Contact, typeof ContactSchemas.update>('PATCH', `/contacts/${id}`, {
+        ...changes,
+        ...(hasDataChanges ? {data: dataChanges} : {}),
+      });
       toast.success('Contact updated');
-      void mutate();
+      await mutate(current => current && {...current, ...updated});
+      setDraft({});
       // Its data and subscription decide which dynamic segments it matches
       void mutateKey(`/contacts/${id}/segments`);
     } catch (error) {
@@ -162,6 +181,8 @@ export default function ContactDetailPage() {
   }
 
   const status = contactStatus(contact);
+  const {email = contact.email, subscribed = contact.subscribed} = draft;
+  const savedData = draft.data ? draft.data.saved : (contact.data as CustomData | null);
 
   return (
     <>
@@ -221,14 +242,14 @@ export default function ContactDetailPage() {
                   <CardTitle>Contact information</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <form onSubmit={handleSubmit} className="space-y-4">
+                  <form onSubmit={handleSubmit} inert={isSubmitting} className="space-y-4">
                     <div>
                       <Label htmlFor="email">Email address</Label>
                       <Input
                         id="email"
                         type="email"
                         value={email}
-                        onChange={e => setEmail(e.target.value)}
+                        onChange={e => setDraft(current => ({...current, email: e.target.value}))}
                         required
                         placeholder="contact@example.com"
                       />
@@ -254,7 +275,11 @@ export default function ContactDetailPage() {
                                   : 'Will not receive emails'}
                         </p>
                       </div>
-                      <Switch id="subscribed" checked={subscribed} onCheckedChange={setSubscribed} />
+                      <Switch
+                        id="subscribed"
+                        checked={subscribed}
+                        onCheckedChange={checked => setDraft(current => ({...current, subscribed: checked}))}
+                      />
                     </div>
 
                     {contact?.suppression && (
@@ -320,13 +345,14 @@ export default function ContactDetailPage() {
                       )}
 
                     <div>
-                      {contact && (
-                        <KeyValueEditor
-                          key={`${contact.id}-${JSON.stringify(contact.data)}`}
-                          initialData={contact.data as Record<string, string | number | boolean> | null}
-                          onChange={setCustomData}
-                        />
-                      )}
+                      <KeyValueEditor
+                        // Starts over when the contact's data changes, unless it is being edited
+                        key={JSON.stringify(savedData)}
+                        initialData={savedData}
+                        onChange={edited =>
+                          setDraft(current => ({...current, data: {saved: current.data?.saved ?? savedData, edited}}))
+                        }
+                      />
                     </div>
 
                     <Button type="submit" disabled={isSubmitting}>

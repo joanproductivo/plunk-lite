@@ -6,18 +6,26 @@ import {useMemo, useState} from 'react';
 import {toast} from 'sonner';
 import useSWR from 'swr';
 
+import {parseCustomValue} from '../../lib/customData';
 import {conditionFieldMayBeMissing, leavesOutMissing} from '../../lib/segments';
+import {conditionField as savedConditionField, getStepConfig} from '../../lib/workflowProblems';
 
-import {type EditStepDialogProps, getStepConfig, type StepWithTemplate, StepDialogShell, useStepUpdate} from './shared';
+import {type EditStepDialogProps, type StepWithTemplate, StepDialogShell, useStepUpdate} from './shared';
 
 type FieldType = 'string' | 'number' | 'boolean' | 'date';
 type ConditionMode = 'binary' | 'multi';
+
+/** A condition's value: what its input shows and, until someone changes it, the value it was saved with */
+interface ValueInput {
+  text: string;
+  saved?: unknown;
+}
 
 interface BranchInput {
   id: string;
   name: string;
   operator: string;
-  value: string;
+  value: ValueInput;
 }
 
 interface OperatorOption {
@@ -45,12 +53,20 @@ function getOperatorsForType(fieldType: string): OperatorOption[] {
   return ALL_OPERATORS.filter(op => op.types.includes(fieldType as FieldType));
 }
 
-function extractInitialField(rawField: unknown): string {
-  if (!rawField) return '';
-  if (typeof rawField === 'object' && rawField !== null && 'field' in rawField) {
-    return String((rawField as {field?: unknown}).field ?? '');
-  }
-  return String(rawField);
+const valueInput = (saved: unknown): ValueInput => ({text: String(saved ?? ''), saved});
+
+/**
+ * The value to save. Conditions compare by type (5 is not "5"), so a typed value takes the type of
+ * its field; that of an event field is not known, so it is read from what was typed. A value nobody
+ * changed stays as it was saved while the condition is on the same field.
+ */
+function conditionValueToSave(value: ValueInput, field: string, type: string | undefined, sameField: boolean): unknown {
+  const {text} = value;
+  if (sameField && value.saved !== undefined) return value.saved;
+  // Plunk Lite: a date is a day, as in segments
+  if (type === 'date') return /^\d{4}-\d{2}-\d{2}T/.test(text) ? text.slice(0, 10) : text;
+  if (type === undefined || type === 'boolean' || field.startsWith('event.')) return parseCustomValue(text);
+  return type === 'number' && text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : text;
 }
 
 function extractInitialBranches(config: Record<string, unknown>): BranchInput[] {
@@ -59,17 +75,10 @@ function extractInitialBranches(config: Record<string, unknown>): BranchInput[] 
       id:       String(b.id ?? crypto.randomUUID().slice(0, 8)),
       name:     String(b.name ?? ''),
       operator: String(b.operator ?? 'equals'),
-      value:    String(b.value ?? ''),
+      value:    valueInput(b.value),
     }));
   }
-  return [{id: crypto.randomUUID().slice(0, 8), name: '', operator: 'equals', value: ''}];
-}
-
-function parseConditionValue(value: string): string | number | boolean {
-  if (value === 'true') return true;
-  if (value === 'false') return false;
-  if (value !== '' && !isNaN(Number(value))) return Number(value);
-  return value;
+  return [{id: crypto.randomUUID().slice(0, 8), name: '', operator: 'equals', value: {text: ''}}];
 }
 
 function hasMultiBranchConnections(step: StepWithTemplate): boolean {
@@ -109,9 +118,9 @@ export function ConditionStepDialog({step, workflowId, open, onOpenChange, onSuc
 
   const [name, setName] = useState(step.name);
   const [conditionMode, setConditionMode] = useState<ConditionMode>(config.mode === 'multi' ? 'multi' : 'binary');
-  const [conditionField, setConditionField] = useState(extractInitialField(config.field));
+  const [conditionField, setConditionField] = useState(savedConditionField(config));
   const [conditionOperator, setConditionOperator] = useState(String(config.operator ?? 'equals'));
-  const [conditionValue, setConditionValue] = useState(String(config.value ?? ''));
+  const [conditionValue, setConditionValue] = useState<ValueInput>(() => valueInput(config.value));
   const [conditionBranches, setConditionBranches] = useState<BranchInput[]>(() => extractInitialBranches(config));
 
   const {data: workflow} = useSWR<{triggerConfig: {eventName?: string} | null}>(
@@ -138,12 +147,32 @@ export function ConditionStepDialog({step, workflowId, open, onOpenChange, onSuc
     );
   }, [fieldsData]);
 
-  const {update, isSubmitting} = useStepUpdate(workflowId, step.id);
+  const conditionFieldType = availableFields.find(f => f.field === conditionField)?.type;
+  const toSave = (value: ValueInput) =>
+    conditionValueToSave(value, conditionField, conditionFieldType, conditionField === savedConditionField(config));
+  const namedBranches = conditionBranches.filter(b => b.name.trim());
+
+  const {update, isSubmitting} = useStepUpdate(
+    workflowId,
+    step,
+    conditionMode === 'multi'
+      ? {
+          mode: 'multi',
+          field: conditionField,
+          branches: namedBranches.map(b => ({
+            id: b.id,
+            name: b.name.trim(),
+            operator: b.operator,
+            value: toSave(b.value),
+          })),
+        }
+      : {field: conditionField, operator: conditionOperator, value: toSave(conditionValue)},
+  );
 
   const blocksMultiToBinary = hasMultiBranchConnections(step);
   const blocksBinaryToMulti = hasBinaryConnections(step);
 
-  const currentFieldType = availableFields.find(f => f.field === conditionField)?.type ?? 'string';
+  const currentFieldType = conditionFieldType ?? 'string';
   const validOperators = useMemo(() => getOperatorsForType(currentFieldType), [currentFieldType]);
   const needsValue = !NO_VALUE_OPERATORS.includes(conditionOperator);
 
@@ -164,9 +193,9 @@ export function ConditionStepDialog({step, workflowId, open, onOpenChange, onSuc
     }
 
     if (newFieldType === 'boolean') {
-      setConditionValue('true');
+      setConditionValue({text: 'true'});
     } else if (currentFieldType === 'boolean' && newFieldType !== 'boolean') {
-      setConditionValue('');
+      setConditionValue({text: ''});
     }
   };
 
@@ -177,11 +206,19 @@ export function ConditionStepDialog({step, workflowId, open, onOpenChange, onSuc
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    let newConfig: Record<string, unknown>;
+    // Without the types of the fields a typed value could be saved as another type, and never match
+    const values = conditionMode === 'multi' ? namedBranches.map(b => b.value) : [conditionValue];
+    if (!fieldsData && values.some(value => value.saved === undefined && value.text !== '')) {
+      toast.error(
+        loadingFields
+          ? 'The fields are still loading. Try again in a moment.'
+          : 'Couldn’t load the fields, so the value can’t be saved. Reload the page and try again.',
+      );
+      return;
+    }
 
     if (conditionMode === 'multi') {
-      const validBranches = conditionBranches.filter(b => b.name.trim());
-      if (validBranches.length === 0) {
+      if (namedBranches.length === 0) {
         toast.error('At least one branch with a name is required');
         return;
       }
@@ -189,27 +226,9 @@ export function ConditionStepDialog({step, workflowId, open, onOpenChange, onSuc
         toast.error('Please select a field');
         return;
       }
-
-      newConfig = {
-        mode:     'multi' as const,
-        field:    conditionField,
-        branches: validBranches.map(b => ({
-          id:       b.id,
-          name:     b.name.trim(),
-          operator: b.operator,
-          value:    parseConditionValue(b.value),
-        })),
-      };
-    } else {
-      newConfig = {
-        field:    conditionField,
-        operator: conditionOperator,
-        // Plunk Lite: a date is a day, as in segments; a value saved with a time keeps only its day
-        value:    parseConditionValue(currentFieldType === 'date' ? conditionValue.split('T')[0]! : conditionValue),
-      };
     }
 
-    const ok = await update({name, config: newConfig});
+    const ok = await update(name);
 
     if (ok) {
       onOpenChange(false);
@@ -255,9 +274,9 @@ export function ConditionStepDialog({step, workflowId, open, onOpenChange, onSuc
           {conditionMode === 'binary' && (
             <BinaryCondition
               operator={conditionOperator}
-              value={conditionValue}
+              value={conditionValue.text}
               onOperatorChange={setConditionOperator}
-              onValueChange={setConditionValue}
+              onValueChange={text => setConditionValue({text})}
               validOperators={validOperators}
               fieldType={currentFieldType}
               needsValue={needsValue}
@@ -274,7 +293,7 @@ export function ConditionStepDialog({step, workflowId, open, onOpenChange, onSuc
               onAddBranch={() =>
                 setConditionBranches(prev => [
                   ...prev,
-                  {id: crypto.randomUUID().slice(0, 8), name: '', operator: 'equals', value: ''},
+                  {id: crypto.randomUUID().slice(0, 8), name: '', operator: 'equals', value: {text: ''}},
                 ])
               }
             />
@@ -591,8 +610,8 @@ function MultiBranchEditor({branches, validOperators, onUpdateBranch, onRemoveBr
                 <Label className="text-xs">Value</Label>
                 <Input
                   type="text"
-                  value={branch.value}
-                  onChange={e => onUpdateBranch(branch.id, {value: e.target.value})}
+                  value={branch.value.text}
+                  onChange={e => onUpdateBranch(branch.id, {value: {text: e.target.value}})}
                   placeholder="Value…"
                   className="mt-1 h-8 text-sm"
                 />

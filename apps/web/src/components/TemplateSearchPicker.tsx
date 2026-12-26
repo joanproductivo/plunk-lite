@@ -1,12 +1,23 @@
-import {Input} from '@plunk/ui';
 import type {Template} from '@plunk/db';
 import type {PaginatedResponse} from '@plunk/types';
-import {Command, CommandGroup, CommandItem, CommandList} from '@plunk/ui';
-import {ChevronDown} from 'lucide-react';
-import {useCallback, useRef, useState} from 'react';
+import {
+  Button,
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@plunk/ui';
+import {Check, ChevronsUpDown} from 'lucide-react';
+import {useEffect, useState} from 'react';
 import useSWR from 'swr';
 
 interface TemplateSearchPickerProps {
+  id: string;
   /** Currently selected template ID */
   value: string;
   /** Display name for the pre-selected template (avoids a fetch just to show the name) */
@@ -15,97 +26,100 @@ interface TemplateSearchPickerProps {
 }
 
 /**
- * Inline combobox for picking a template.
+ * Combobox for picking a template.
  * Fires a debounced server-side search (/templates?search=…&pageSize=20)
  * so it works correctly regardless of how many templates exist.
  */
-export function TemplateSearchPicker({value, initialName, onChange}: TemplateSearchPickerProps) {
-  const [query, setQuery] = useState(initialName ?? '');
-  const [prevInitialName, setPrevInitialName] = useState(initialName);
-  const [selectedName, setSelectedName] = useState(initialName ?? '');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
+export function TemplateSearchPicker({id, value, initialName, onChange}: TemplateSearchPickerProps) {
   const [open, setOpen] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [highlighted, setHighlighted] = useState('');
+  const [picked, setPicked] = useState<Template | null>(null);
 
-  if (initialName !== prevInitialName) {
-    setPrevInitialName(initialName);
-    setQuery(initialName ?? '');
-    if (initialName) setSelectedName(initialName);
-  }
-
-  const handleInput = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setQuery(val);
-    setOpen(true);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => setDebouncedQuery(val), 300);
-  }, []);
+  useEffect(() => {
+    const timeout = setTimeout(() => setSearch(query.trim()), 300);
+    return () => clearTimeout(timeout);
+  }, [query]);
 
   const {data, isLoading} = useSWR<PaginatedResponse<Template>>(
-    open || debouncedQuery
-      ? `/templates?pageSize=20${debouncedQuery ? `&search=${encodeURIComponent(debouncedQuery)}` : ''}`
-      : null,
-    {revalidateOnFocus: false},
+    open ? `/templates?pageSize=20${search ? `&search=${encodeURIComponent(search)}` : ''}` : null,
+    {keepPreviousData: true, revalidateOnFocus: false},
   );
 
-  // When closed, show the selected template's name rather than the raw query
-  const displayValue = open
-    ? query
-    : (value ? (data?.data.find(t => t.id === value)?.name ?? selectedName ?? initialName ?? '') : '');
+  const templates = data?.data ?? [];
+  // Command loses its highlight when a search replaces the options, and Enter would then do nothing
+  const current = templates.some(template => template.id === highlighted) ? highlighted : (templates[0]?.id ?? '');
+  // Until the search answers, the list is the previous one
+  const isStale = query.trim() !== search || isLoading;
+  const selectedName = picked?.id === value ? picked.name : initialName;
 
   return (
-    <div className="relative">
-      <Input
-        type="text"
-        value={displayValue}
-        onChange={handleInput}
-        onFocus={() => {
-          setOpen(true);
-          setDebouncedQuery(query);
-        }}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        placeholder="Search templates…"
-        autoComplete="off"
-        className="pr-8"
-      />
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400" />
-
-      {open && (
-        <div className="absolute z-50 w-full mt-1 rounded-md border border-neutral-200 bg-white shadow-md max-h-60 overflow-y-auto">
-          {isLoading ? (
-            <div className="px-3 py-2 text-sm text-neutral-500">Searching…</div>
-          ) : !data?.data.length ? (
-            <div className="px-3 py-2 text-sm text-neutral-500">No templates found</div>
+    // Modal, or the scroll lock of the dialog around it would stop the list from scrolling
+    <Popover
+      modal
+      open={open}
+      onOpenChange={next => {
+        setOpen(next);
+        if (next) setQuery('');
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          className="w-full justify-between px-3 font-normal"
+        >
+          {value ? (
+            <span className="truncate">{selectedName}</span>
           ) : (
-            <Command>
-              <CommandList>
-                <CommandGroup>
-                  {data.data.map(t => (
-                    <CommandItem
-                      key={t.id}
-                      value={t.id}
-                      onSelect={() => {
-                        onChange(t.id);
-                        setQuery(t.name);
-                        setSelectedName(t.name);
-                        setOpen(false);
-                      }}
-                    >
-                      <span className="flex-1 truncate">{t.name}</span>
-                      <span className="ml-2 text-xs text-neutral-400 shrink-0">{t.type}</span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </CommandList>
-            </Command>
+            <span className="text-neutral-500">Select a template…</span>
           )}
+          <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+        <Command
+          label="Templates"
+          shouldFilter={false}
+          value={current}
+          onValueChange={setHighlighted}
+          onKeyDown={e => {
+            // Enter would pick a template of the previous list
+            if (e.key === 'Enter' && isStale) e.preventDefault();
+          }}
+        >
+          <CommandInput value={query} onValueChange={setQuery} placeholder="Search templates…" className="h-10" />
+          <CommandList className="max-h-60">
+            <CommandEmpty>{isStale ? 'Searching…' : 'No templates found'}</CommandEmpty>
+            <CommandGroup>
+              {templates.map(template => (
+                <CommandItem
+                  key={template.id}
+                  value={template.id}
+                  onSelect={() => {
+                    onChange(template.id);
+                    setPicked(template);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="flex-1 truncate">{template.name}</span>
+                  <span className="ml-2 shrink-0 text-xs text-neutral-500">{template.type}</span>
+                  {template.id === value && <Check className="ml-2 h-4 w-4 shrink-0" aria-label="Selected" />}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
           {(data?.total ?? 0) > 20 && (
-            <div className="px-3 py-1.5 text-xs text-neutral-400 border-t border-neutral-100">
-              Showing 20 of {data!.total} — type to narrow results
+            <div className="border-t border-neutral-100 px-3 py-1.5 text-xs text-neutral-500">
+              Showing 20 of {data!.total}. Type to narrow results.
             </div>
           )}
-        </div>
-      )}
-    </div>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }

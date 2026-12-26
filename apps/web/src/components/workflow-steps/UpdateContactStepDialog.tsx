@@ -3,16 +3,12 @@ import {Label, RadioGroup, RadioGroupItem} from '@plunk/ui';
 import {useState} from 'react';
 import {toast} from 'sonner';
 
+import type {CustomData} from '../../lib/customData';
+import {getStepConfig, hasUpdateContactAction} from '../../lib/workflowProblems';
 import {KeyValueEditor} from '../KeyValueEditor';
 
 import {SegmentActionsField} from './SegmentActionsField';
-import {
-  type EditStepDialogProps,
-  getStepConfig,
-  hasUpdateContactAction,
-  StepDialogShell,
-  useStepUpdate,
-} from './shared';
+import {type EditStepDialogProps, StepDialogShell, useStepUpdate} from './shared';
 
 type SubscriptionAction = 'none' | 'subscribe' | 'unsubscribe';
 
@@ -24,10 +20,7 @@ const SUBSCRIPTION_OPTIONS: Array<{value: SubscriptionAction; label: string; des
 
 export function UpdateContactStepDialog({step, workflowId, open, onOpenChange, onSuccess}: EditStepDialogProps) {
   const config = getStepConfig(step);
-  const initialUpdates =
-    config.updates && typeof config.updates === 'object'
-      ? (config.updates as Record<string, string | number | boolean>)
-      : null;
+  const initialUpdates = config.updates && typeof config.updates === 'object' ? (config.updates as CustomData) : null;
   const initialSubscriptionAction: SubscriptionAction =
     config.subscriptionAction === 'subscribe' || config.subscriptionAction === 'unsubscribe'
       ? config.subscriptionAction
@@ -39,31 +32,25 @@ export function UpdateContactStepDialog({step, workflowId, open, onOpenChange, o
   };
 
   const [name, setName] = useState(step.name);
-  const [contactUpdateData, setContactUpdateData] = useState<Record<string, string | number | boolean> | null>(
-    initialUpdates,
-  );
+  const [contactUpdateData, setContactUpdateData] = useState<CustomData | null>(initialUpdates);
   const [subscriptionAction, setSubscriptionAction] = useState<SubscriptionAction>(initialSubscriptionAction);
   const [segmentActions, setSegmentActions] = useState<UpdateContactSegmentChanges>(initialSegments);
 
-  const {update, isSubmitting} = useStepUpdate(workflowId, step.id);
+  const {update, isSubmitting} = useStepUpdate(workflowId, step, {
+    updates: contactUpdateData ?? {},
+    subscriptionAction,
+    segments: segmentActions,
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const hasUpdates = contactUpdateData && Object.keys(contactUpdateData).length > 0;
     if (!hasUpdateContactAction({updates: contactUpdateData, subscriptionAction, segments: segmentActions})) {
       toast.error('Add at least one field to update, a subscription action or a segment');
       return;
     }
 
-    const ok = await update({
-      name,
-      config: {
-        updates: hasUpdates ? contactUpdateData : {},
-        subscriptionAction,
-        segments: segmentActions,
-      },
-    });
+    const ok = await update(name);
 
     if (ok) {
       onOpenChange(false);

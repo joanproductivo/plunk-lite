@@ -3,9 +3,11 @@ import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import {act} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
+import {toast} from 'sonner';
 import {SWRConfig} from 'swr';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {network} from '../../lib/network';
 import WorkflowsPage from '../../pages/workflows';
 
 (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,7 +50,7 @@ const PAGES: Record<string, object> = {
     data: [
       workflow('busy', 'Busy', {contactCounts: {entered: 1234, inProgress: 7}}),
       // A response without the counts (an older API) reads as zero
-      workflow('quiet', 'Quiet', {}),
+      workflow('quiet', 'Quiet', {enabled: false}),
     ],
     total: 2,
     page: 1,
@@ -121,5 +123,43 @@ describe('WorkflowsPage', () => {
     const busyRow = [...container.querySelectorAll('tr')].find(tr => tr.textContent?.includes('Busy'))!;
     const cells = [...busyRow.querySelectorAll('td')].map(td => td.textContent);
     expect(cells).toEqual(expect.arrayContaining([thousands, '7']));
+  });
+
+  /** Enabling or disabling from a card's menu, with the workflow the server answers */
+  async function toggle(name: string, steps: object[]) {
+    vi.mocked(network.fetch).mockImplementation(async method => (method === 'GET' ? {steps} : {}) as never);
+    const trigger = container.querySelector<HTMLButtonElement>(`[aria-label="Actions for ${name}"]`)!;
+    await act(async () => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    });
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el =>
+      /^(Enable|Disable)$/.test(el.textContent!.trim()),
+    )!;
+    await act(async () => item.click());
+  }
+
+  const trigger = {id: 't', name: 'Start', type: 'TRIGGER', config: {}, outgoingTransitions: [{}]};
+  const email = {id: 'e', name: 'Hello', type: 'SEND_EMAIL', config: {}, templateId: null, incomingTransitions: [{}]};
+
+  it('does not enable a workflow that is not ready, and says what it misses', async () => {
+    await toggle('Quiet', [trigger, email]);
+
+    expect(network.fetch).toHaveBeenCalledTimes(1);
+    expect(network.fetch).toHaveBeenCalledWith('GET', '/workflows/quiet');
+    const [message] = vi.mocked(toast.error).mock.calls[0]!;
+    expect(JSON.stringify(message)).toContain('step is missing an email template');
+  });
+
+  it('enables one that is ready', async () => {
+    await toggle('Quiet', [trigger, {...email, templateId: 'tpl'}]);
+
+    expect(network.fetch).toHaveBeenCalledWith('PATCH', '/workflows/quiet', {enabled: true});
+  });
+
+  it('disables one without checking it', async () => {
+    await toggle('Busy', []);
+
+    expect(vi.mocked(network.fetch).mock.calls).toEqual([['PATCH', '/workflows/busy', {enabled: false}]]);
   });
 });

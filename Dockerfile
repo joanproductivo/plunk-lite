@@ -254,6 +254,13 @@ RUN chmod +x /usr/local/bin/docker-entrypoint-nginx.sh
 
 USER plunk
 
+# The builder's Prisma engines are for Debian. Fetch Alpine's migration engine now, so a container
+# starts without reaching Prisma's servers; `ls` fails the build if it did not come. The download
+# cache holds a second copy (33 MB).
+RUN /app/node_modules/.bin/prisma version && \
+    ls /app/node_modules/@prisma/engines/schema-engine-linux-musl* && \
+    rm -rf ~/.cache/prisma
+
 # Expose nginx port (default 80)
 EXPOSE 80
 

@@ -1,5 +1,5 @@
 import {type Contact, EmailStatus, Prisma} from '@plunk/db';
-import {EMAIL_ADDRESS_MAX, hasEmailShape} from '@plunk/shared';
+import {EMAIL_ADDRESS_MAX, hasEmailShape, RESERVED_CONTACT_FIELDS} from '@plunk/shared';
 import type {
   BulkContactActionSelector,
   ContactListFilter,
@@ -295,19 +295,8 @@ export class ContactService {
       existing && typeof existing === 'object' && !Array.isArray(existing) ? (existing as Record<string, unknown>) : {};
     const merged: Record<string, unknown> = {...base};
 
-    const reservedFields = [
-      'plunk_id',
-      'plunk_email',
-      'id',
-      'email',
-      'unsubscribeUrl',
-      'subscribeUrl',
-      'manageUrl',
-      'optOutUrl',
-    ];
-
     for (const [key, value] of Object.entries(incoming)) {
-      if (reservedFields.includes(key)) continue;
+      if (RESERVED_CONTACT_FIELDS.includes(key)) continue;
       if (value === '') continue;
       if (value === null) {
         delete merged[key];
@@ -1207,7 +1196,7 @@ export class ContactService {
     // Get custom fields from the data JSON column with type inference and coverage
     // Use raw SQL to extract all keys, sample values, and contact counts from the JSON data column
     const result = await prisma.$queryRaw<
-      Array<{key: string; sample_value: string; json_type: string; contact_count: bigint}>
+      Array<{key: string; sample_value: string | null; json_type: string | null; contact_count: bigint}>
     >`
       WITH field_keys AS (
         ${this.customFieldKeysSql(projectId)}
@@ -1218,15 +1207,16 @@ export class ContactService {
           jsonb_typeof(c.data->fk.key) as json_type,
           (c.data->>fk.key) as sample_value
         FROM field_keys fk
-        CROSS JOIN LATERAL (
+        -- A null says nothing about the type; a field that is null everywhere is still listed, as text
+        LEFT JOIN LATERAL (
           SELECT data
           FROM contacts
           WHERE
             "projectId" = ${projectId}
             AND data ? fk.key
-            AND data->fk.key IS NOT NULL
+            AND jsonb_typeof(data->fk.key) <> 'null'
           LIMIT 1
-        ) c
+        ) c ON true
       ),
       field_counts AS (
         SELECT

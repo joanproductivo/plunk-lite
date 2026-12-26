@@ -3,9 +3,10 @@ import {ExternalLink} from 'lucide-react';
 import {useState} from 'react';
 import {toast} from 'sonner';
 
+import {getStepConfig} from '../../lib/workflowProblems';
 import {TemplateSearchPicker} from '../TemplateSearchPicker';
 
-import {type EditStepDialogProps, getStepConfig, StepDialogShell, useStepUpdate} from './shared';
+import {type EditStepDialogProps, StepDialogShell, useStepUpdate} from './shared';
 
 export function SendEmailStepDialog({step, workflowId, open, onOpenChange, onSuccess}: EditStepDialogProps) {
   const config = getStepConfig(step);
@@ -18,7 +19,15 @@ export function SendEmailStepDialog({step, workflowId, open, onOpenChange, onSuc
   );
   const [customEmail, setCustomEmail] = useState(recipient?.customEmail ?? '');
 
-  const {update, isSubmitting} = useStepUpdate(workflowId, step.id);
+  const {update, isSubmitting} = useStepUpdate(
+    workflowId,
+    step,
+    {
+      templateId,
+      recipient: {type: recipientType, ...(recipientType === 'CUSTOM' && {customEmail: customEmail.trim()})},
+    },
+    templateId,
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,17 +48,7 @@ export function SendEmailStepDialog({step, workflowId, open, onOpenChange, onSuc
       }
     }
 
-    const ok = await update({
-      name,
-      templateId,
-      config: {
-        templateId,
-        recipient: {
-          type: recipientType,
-          ...(recipientType === 'CUSTOM' && {customEmail: customEmail.trim()}),
-        },
-      },
-    });
+    const ok = await update(name);
 
     if (ok) {
       onOpenChange(false);
@@ -83,7 +82,12 @@ export function SendEmailStepDialog({step, workflowId, open, onOpenChange, onSuc
               </a>
             )}
           </div>
-          <TemplateSearchPicker value={templateId} initialName={step.template?.name} onChange={setTemplateId} />
+          <TemplateSearchPicker
+            id="editTemplate"
+            value={templateId}
+            initialName={step.template?.name}
+            onChange={setTemplateId}
+          />
         </div>
 
         <div>

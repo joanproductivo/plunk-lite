@@ -1,11 +1,12 @@
 import {Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Label} from '@plunk/ui';
 import type {WorkflowStep} from '@plunk/db';
 import {type DateWaitRouteStep, WALL_TIME, WorkflowSchemas} from '@plunk/shared';
-import type {UpdateContactSegmentChanges} from '@plunk/types';
 import {useState} from 'react';
 import {toast} from 'sonner';
 
+import {jsonEqual} from '../../lib/json';
 import {network} from '../../lib/network';
+import {stepProblems} from '../../lib/workflowProblems';
 
 export const STEP_TYPE_LABELS: Record<WorkflowStep['type'], string> = {
   TRIGGER:        'Trigger',
@@ -79,22 +80,33 @@ export function delayLabel(config: unknown): string | null {
   return amount && typeof unit === 'string' ? `Wait ${String(amount)} ${unit}` : null;
 }
 
-export interface UpdateStepInput {
-  name: string;
-  config: Record<string, unknown>;
-  templateId?: string;
-}
-
-export function useStepUpdate(workflowId: string, stepId: string) {
+/**
+ * Saves a step's dialog. `config` is the settings its fields hold now, on every render: the first one
+ * is what the dialog opened with. While contacts are in the workflow the API refuses new settings
+ * but allows a rename, so they are sent only when they differ from that first one (not from what is
+ * stored, which a step made through the API may write in another way), or when the step cannot run
+ * with what it has, so that a new step accepted as proposed is saved.
+ */
+export function useStepUpdate(
+  workflowId: string,
+  step: StepWithTemplate,
+  config: Record<string, unknown>,
+  templateId?: string,
+) {
+  const [initialConfig] = useState(config);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const update = async (input: UpdateStepInput): Promise<boolean> => {
+  const update = async (name: string): Promise<boolean> => {
+    const sendsConfig = !jsonEqual(config, initialConfig) || stepProblems(step).length > 0;
+
     setIsSubmitting(true);
     try {
       await network.fetch<WorkflowStep, typeof WorkflowSchemas.updateStep>(
         'PATCH',
-        `/workflows/${workflowId}/steps/${stepId}`,
-        input as Parameters<typeof network.fetch>[2],
+        `/workflows/${workflowId}/steps/${step.id}`,
+        {name, ...(sendsConfig ? {config, ...(templateId ? {templateId} : {})} : {})} as Parameters<
+          typeof network.fetch
+        >[2],
       );
       toast.success('Step updated');
       return true;
@@ -107,24 +119,6 @@ export function useStepUpdate(workflowId: string, stepId: string) {
   };
 
   return {update, isSubmitting};
-}
-
-/** Whether an Update contact step's config changes anything: data, subscription or segments */
-export function hasUpdateContactAction(config: {updates?: unknown; subscriptionAction?: unknown; segments?: unknown}) {
-  const hasUpdates = !!config.updates && typeof config.updates === 'object' && Object.keys(config.updates).length > 0;
-  const hasSubscriptionAction =
-    typeof config.subscriptionAction === 'string' &&
-    config.subscriptionAction !== 'none' &&
-    config.subscriptionAction !== '';
-  const segments = (config.segments ?? {}) as Partial<UpdateContactSegmentChanges>;
-  const hasSegmentChanges = [segments.add, segments.remove].some(ids => Array.isArray(ids) && ids.length > 0);
-  return hasUpdates || hasSubscriptionAction || hasSegmentChanges;
-}
-
-export function getStepConfig(step: {config: unknown}): Record<string, unknown> {
-  return step.config && typeof step.config === 'object' && !Array.isArray(step.config)
-    ? (step.config as Record<string, unknown>)
-    : {};
 }
 
 interface StepDialogShellProps {

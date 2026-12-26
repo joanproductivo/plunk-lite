@@ -26,6 +26,7 @@ import {BULK_SEGMENT_ACTION, SegmentMembershipService} from '../services/Segment
 import {SuppressionService} from '../services/SuppressionService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 import {isContactAddress} from '../utils/emailAddress.js';
+import {parseIntParam} from '../utils/intParam.js';
 
 // Configure multer for file uploads (memory storage)
 const upload = multer({
@@ -77,7 +78,7 @@ export class Contacts {
   @CatchAsync
   public async list(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
-    const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
+    const limit = parseIntParam(req.query.limit, {default: 20, max: 100});
     const cursor = req.query.cursor as string | undefined;
     const search = req.query.search as string | undefined;
 
@@ -167,7 +168,7 @@ export class Contacts {
   public async getFieldValues(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     const field = req.params.field;
-    const limit = Math.min(parseInt(req.query.limit as string) || 100, 200);
+    const limit = parseIntParam(req.query.limit, {default: 100, max: 200});
 
     if (!field) {
       return res.status(400).json({error: 'Field is required'});

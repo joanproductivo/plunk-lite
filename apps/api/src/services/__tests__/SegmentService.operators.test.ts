@@ -66,6 +66,26 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         expect(result.data[0].id).toBe(match.id);
       });
 
+      it.each([
+        ['an underscore', 'jane_doe@example.com', 'jane.doe@example.com'],
+        ['a percent sign', 'jane%doe@example.com', 'jane.b.doe@example.com'],
+      ])('should compare an email with %s literally', async (_name, address, similarAddress) => {
+        const match = await factories.createContact({projectId, email: address});
+        const similar = await factories.createContact({projectId, email: similarAddress});
+
+        const equals = await factories.createSegment(projectId, {
+          filters: [{field: 'email', operator: 'equals', value: address.toUpperCase()}],
+        });
+        const notEquals = await factories.createSegment(projectId, {
+          filters: [{field: 'email', operator: 'notEquals', value: address.toUpperCase()}],
+        });
+
+        const included = await SegmentService.getContacts(projectId, equals.id);
+        const excluded = await SegmentService.getContacts(projectId, notEquals.id);
+        expect(included.data.map(c => c.id)).toEqual([match.id]);
+        expect(excluded.data.map(c => c.id)).toEqual([similar.id]);
+      });
+
       it('should match boolean values', async () => {
         const match = await factories.createContact({
           projectId,

@@ -423,7 +423,7 @@ function CampaignDetails() {
     try {
       await network.fetch<Campaign, typeof CampaignSchemas.update>('PUT', `/campaigns/${id}`, {
         name: editedCampaign.name,
-        description: editedCampaign.description || undefined,
+        description: editedCampaign.description ?? undefined,
         subject: editedCampaign.subject,
         body: editedCampaign.body,
         from: editedCampaign.from,

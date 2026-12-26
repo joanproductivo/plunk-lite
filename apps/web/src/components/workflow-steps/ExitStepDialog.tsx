@@ -1,7 +1,9 @@
 import {Label, Select, SelectContent, SelectItemWithDescription, SelectTrigger, SelectValue} from '@plunk/ui';
 import {useState} from 'react';
 
-import {type EditStepDialogProps, getStepConfig, StepDialogShell, useStepUpdate} from './shared';
+import {getStepConfig} from '../../lib/workflowProblems';
+
+import {type EditStepDialogProps, StepDialogShell, useStepUpdate} from './shared';
 
 export function ExitStepDialog({step, workflowId, open, onOpenChange, onSuccess}: EditStepDialogProps) {
   const config = getStepConfig(step);
@@ -9,15 +11,12 @@ export function ExitStepDialog({step, workflowId, open, onOpenChange, onSuccess}
   const [name, setName] = useState(step.name);
   const [exitReason, setExitReason] = useState(String(config.reason ?? 'completed'));
 
-  const {update, isSubmitting} = useStepUpdate(workflowId, step.id);
+  const {update, isSubmitting} = useStepUpdate(workflowId, step, {reason: exitReason});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const ok = await update({
-      name,
-      config: {reason: exitReason},
-    });
+    const ok = await update(name);
 
     if (ok) {
       onOpenChange(false);

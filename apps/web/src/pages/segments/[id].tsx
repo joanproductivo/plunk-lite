@@ -16,9 +16,10 @@ import {
 import type {Contact, Segment} from '@plunk/db';
 import type {PaginatedResponse} from '@plunk/types';
 import {DashboardLayout} from '../../components/DashboardLayout';
+import {ContactStatusIcon} from '../../lib/contactStatus';
 import {network} from '../../lib/network';
 import {addSegmentMembers} from '../../lib/segmentMembers';
-import {ArrowLeft, Database, Filter, Layers, MailCheck, MailX, RefreshCw, Save, Trash2, UserMinus, Users} from 'lucide-react';
+import {ArrowLeft, Database, Filter, Layers, RefreshCw, Save, Trash2, UserMinus, Users} from 'lucide-react';
 import Link from 'next/link';
 import {useRouter} from 'next/router';
 import {useEffect, useState} from 'react';
@@ -47,9 +48,28 @@ function countFilters(condition: FilterCondition): number {
   return count;
 }
 
+/** What a segment without filters of its own starts from */
+const DEFAULT_CONDITION: FilterCondition = {
+  logic: 'AND',
+  groups: [{filters: [{field: 'subscribed', operator: 'equals', value: true}]}],
+};
+
+/** What has been touched in the form and is still to be saved. Everything else shows the segment as it is. */
+interface SegmentDraft {
+  name?: string;
+  description?: string;
+  trackMembership?: boolean;
+  condition?: FilterCondition;
+}
+
 export default function SegmentDetailPage() {
+  const {id} = useRouter().query;
+  // Remounted for another segment, so nothing typed for one is saved on the other
+  return <SegmentDetail key={id as string} id={id as string | undefined} />;
+}
+
+function SegmentDetail({id}: {id: string | undefined}) {
   const router = useRouter();
-  const {id} = router.query;
 
   const {data: segment, mutate, isLoading} = useSWR<SegmentWithType>(id ? `/segments/${id}` : null);
   const [contactsPage, setContactsPage] = useState(1);
@@ -59,13 +79,8 @@ export default function SegmentDetailPage() {
     mutate: mutateContacts,
   } = useSWR<PaginatedResponse<Contact>>(id ? `/segments/${id}/contacts?page=${contactsPage}&pageSize=10` : null);
 
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [trackMembership, setTrackMembership] = useState(false);
-  const [condition, setCondition] = useState<FilterCondition>({
-    logic: 'AND',
-    groups: [{filters: [{field: 'subscribed', operator: 'equals', value: true}]}],
-  });
+  const [draft, setDraft] = useState<SegmentDraft>({});
+  const edit = (change: SegmentDraft) => setDraft(current => ({...current, ...change}));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isComputing, setIsComputing] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -93,33 +108,31 @@ export default function SegmentDetailPage() {
     });
   }, [contactsData, contactsPage]);
 
-  useEffect(() => {
-    if (segment) {
-      setName(segment.name);
-      setDescription(segment.description || '');
-      setTrackMembership(segment.trackMembership);
-      setCondition(
-        (segment.condition as unknown as FilterCondition) || {
-          logic: 'AND',
-          groups: [{filters: [{field: 'subscribed', operator: 'equals', value: true}]}],
-        },
-      );
-    }
-  }, [segment]);
+  const {
+    name = segment?.name ?? '',
+    description = segment?.description ?? '',
+    trackMembership = segment?.trackMembership ?? false,
+    condition = (segment?.condition as unknown as FilterCondition | null) ?? DEFAULT_CONDITION,
+  } = draft;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
+    if (Object.keys(draft).length === 0) {
+      toast.info('No changes to save');
+      return;
+    }
 
+    // The form is inert meanwhile, so nothing typed while it is saved is lost
+    setIsSubmitting(true);
     try {
-      await network.fetch<Segment, typeof SegmentSchemas.update>('PATCH', `/segments/${id}`, {
-        name,
-        description: description || undefined,
-        ...(segment?.type !== 'STATIC' && {condition}),
-        trackMembership,
-      });
+      const updated = await network.fetch<SegmentWithType, typeof SegmentSchemas.update>(
+        'PATCH',
+        `/segments/${id}`,
+        draft,
+      );
       toast.success('Segment updated');
-      void mutate();
+      await mutate(current => current && {...current, ...updated});
+      setDraft({});
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Couldn’t save the segment. Try again.');
     } finally {
@@ -288,7 +301,7 @@ export default function SegmentDetailPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Edit Form */}
           <div className="lg:col-span-2 space-y-6">
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form onSubmit={handleSubmit} inert={isSubmitting} className="space-y-6">
               {/* Basic Info */}
               <Card>
                 <CardHeader>
@@ -304,7 +317,7 @@ export default function SegmentDetailPage() {
                       id="name"
                       type="text"
                       value={name}
-                      onChange={e => setName(e.target.value)}
+                      onChange={e => edit({name: e.target.value})}
                       required
                       placeholder="e.g., Active Pro Users"
                       maxLength={100}
@@ -317,7 +330,7 @@ export default function SegmentDetailPage() {
                       id="description"
                       type="text"
                       value={description}
-                      onChange={e => setDescription(e.target.value)}
+                      onChange={e => edit({description: e.target.value})}
                       placeholder="e.g., Users on pro plan who have been active in the last 30 days"
                       maxLength={500}
                     />
@@ -328,7 +341,7 @@ export default function SegmentDetailPage() {
                       id="trackMembership"
                       type="checkbox"
                       checked={trackMembership}
-                      onChange={e => setTrackMembership(e.target.checked)}
+                      onChange={e => edit({trackMembership: e.target.checked})}
                       className="mt-1 h-4 w-4 text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 border-neutral-300 rounded"
                     />
                     <div className="flex-1">
@@ -356,7 +369,11 @@ export default function SegmentDetailPage() {
                     <CardDescription>Build complex audience filters with AND/OR logic</CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <SegmentFilterBuilder condition={condition} onChange={setCondition} currentSegmentId={id as string} />
+                    <SegmentFilterBuilder
+                      condition={condition}
+                      onChange={next => edit({condition: next})}
+                      currentSegmentId={id}
+                    />
                   </CardContent>
                 </Card>
               )}
@@ -466,11 +483,7 @@ export default function SegmentDetailPage() {
                                 aria-label={`Select ${contact.email}`}
                               />
                             )}
-                            {contact.subscribed ? (
-                              <MailCheck className="h-4 w-4 text-green-600" />
-                            ) : (
-                              <MailX className="h-4 w-4 text-red-600" />
-                            )}
+                            <ContactStatusIcon contact={contact} />
                             <span className="text-sm font-medium">{contact.email}</span>
                           </div>
                           <div className="flex items-center gap-2">

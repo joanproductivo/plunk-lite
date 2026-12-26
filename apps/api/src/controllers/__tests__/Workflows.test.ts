@@ -54,6 +54,18 @@ describe('Workflows Controller', () => {
       expect(responseBody.fields).toContain('event.isFirstOpen');
     });
 
+    it('takes the type of a contact field from a value, not from a null', async () => {
+      await factories.createContact({projectId, data: {points: null, notes: null}});
+      await factories.createContact({projectId, data: {points: 7}});
+
+      const {typedFields} = await WorkflowService.getAvailableFields(projectId);
+
+      const typeOf = (field: string) => typedFields.find(f => f.field === field)?.type;
+      expect(typeOf('contact.data.points')).toBe('number');
+      // Null in every contact: still offered, as text
+      expect(typeOf('contact.data.notes')).toBe('string');
+    });
+
     it('should filter event fields by eventName query param', async () => {
       const contact = await factories.createContact({projectId});
 

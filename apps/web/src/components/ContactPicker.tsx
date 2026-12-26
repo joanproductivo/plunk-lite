@@ -1,10 +1,11 @@
 import type {Contact} from '@plunk/db';
 import type {CursorPaginatedResponse} from '@plunk/types';
 import {Button, Input, Popover, PopoverContent, PopoverTrigger} from '@plunk/ui';
-import {Check, ChevronsUpDown, ClipboardList, Loader2, MailCheck, MailX, Search, Sparkles, X} from 'lucide-react';
+import {Check, ChevronsUpDown, ClipboardList, Loader2, MailCheck, Search, Sparkles, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import useSWR from 'swr';
 import {ContactSchemas, hasEmailShape} from '@plunk/shared';
+import {ContactStatusIcon} from '../lib/contactStatus';
 import {network} from '../lib/network';
 
 type Mode = 'search' | 'paste';
@@ -180,11 +181,7 @@ export function ContactPicker({
                         onClick={() => toggle(contact.email)}
                         className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed text-left transition-colors"
                       >
-                        {contact.subscribed ? (
-                          <MailCheck className="h-4 w-4 text-green-600 shrink-0" />
-                        ) : (
-                          <MailX className="h-4 w-4 text-red-500 shrink-0" />
-                        )}
+                        <ContactStatusIcon contact={contact} />
                         <span className="flex-1 truncate text-neutral-900">{contact.email}</span>
                         {isExisting && <span className="text-xs text-neutral-400 shrink-0">already member</span>}
                         {isSelected && !isExisting && <Check className="h-4 w-4 text-neutral-900 shrink-0" />}

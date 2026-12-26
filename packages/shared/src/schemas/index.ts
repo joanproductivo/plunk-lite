@@ -18,7 +18,7 @@ import type {ProjectFooters} from '../template/unsubscribeFooter.js';
 
 const literalSchema = z.union([z.string(), z.number(), z.boolean(), z.null(), z.date()]);
 type Literal = z.infer<typeof literalSchema>;
-type Json = Literal | {[key: string]: Json} | Json[];
+export type Json = Literal | {[key: string]: Json} | Json[];
 const jsonSchema: z.ZodType<Json> = z.lazy(() => z.union([literalSchema, z.array(jsonSchema), z.record(jsonSchema)]));
 
 /** Plunk Lite: largest `data` that /v1/track and /v1/send take, serialized as JSON */
@@ -266,6 +266,12 @@ export const ContactSchemas = {
   create: z.object({
     email,
     // Plunk Lite: no default -- only `true` subscribes, and without it a new contact is unsubscribed
+    subscribed: z.boolean().optional(),
+    data: jsonSchema.optional(),
+  }),
+  /** Body of `PATCH /contacts/:id`: a field left out stays as it is, and `null` under `data` removes one */
+  update: z.object({
+    email: email.optional(),
     subscribed: z.boolean().optional(),
     data: jsonSchema.optional(),
   }),

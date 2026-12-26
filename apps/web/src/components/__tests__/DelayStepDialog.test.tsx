@@ -69,7 +69,7 @@ describe('DelayStepDialog - waiting until a date', () => {
     vi.clearAllMocks();
   });
 
-  it('shows a saved date wait and saves it as it is, with what to do when late', async () => {
+  it('shows a saved date wait, and saving it untouched sends only the name', async () => {
     const config = {until: wall(86_400_000), timezone: 'UTC', ifLate: 'continue'};
     await open(config);
 
@@ -78,7 +78,7 @@ describe('DelayStepDialog - waiting until a date', () => {
     expect(document.querySelector('[data-testid="dateWaitEquivalent"]')!.textContent).toMatch(/^That is /);
     await submit();
 
-    expect(network.fetch).toHaveBeenCalledWith('PATCH', '/workflows/wf/steps/step', {name: 'Until the live', config});
+    expect(network.fetch).toHaveBeenCalledWith('PATCH', '/workflows/wf/steps/step', {name: 'Until the live'});
   });
 
   it('does not save a wait whose date was cleared', async () => {
@@ -125,7 +125,7 @@ describe('DelayStepDialog - waiting until a date', () => {
     expect(network.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('saves the spread chosen, and none for "Don\'t spread"', async () => {
+  it('saves the spread chosen', async () => {
     const config = {until: wall(86_400_000), timezone: 'UTC', ifLate: 'skip'};
     await open(config);
     await setSpread(240);
@@ -139,8 +139,11 @@ describe('DelayStepDialog - waiting until a date', () => {
       name: 'Until the live',
       config: {...config, spreadMinutes: 240},
     });
+  });
 
-    vi.mocked(network.fetch).mockClear();
+  it('saves no spread for "Don\'t spread"', async () => {
+    const config = {until: wall(86_400_000), timezone: 'UTC', ifLate: 'skip'};
+    await open({...config, spreadMinutes: 240});
     await setSpread(0);
     await submit();
     expect(network.fetch).toHaveBeenCalledWith('PATCH', '/workflows/wf/steps/step', {name: 'Until the live', config});
@@ -154,7 +157,7 @@ describe('DelayStepDialog - waiting until a date', () => {
     await submit();
 
     expect(confirmButton()).toBeUndefined();
-    expect(network.fetch).toHaveBeenCalledWith('PATCH', '/workflows/wf/steps/step', {name: 'Until the live', config});
+    expect(network.fetch).toHaveBeenCalledWith('PATCH', '/workflows/wf/steps/step', {name: 'Until the live'});
   });
 
   it('says the contacts move to their new times when the spread changes', async () => {
@@ -257,7 +260,7 @@ describe('DelayStepDialog - waiting until a date', () => {
     await submit();
 
     expect(toast.error).not.toHaveBeenCalled();
-    expect(network.fetch).toHaveBeenCalledWith('PATCH', '/workflows/wf/steps/step', {name: 'Until the live', config});
+    expect(network.fetch).toHaveBeenCalledWith('PATCH', '/workflows/wf/steps/step', {name: 'Until the live'});
   });
 
   it('labels the node with the date as written, in its time zone, or with the duration', () => {

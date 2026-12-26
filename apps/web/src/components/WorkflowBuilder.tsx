@@ -874,7 +874,8 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
             type: stepType as WorkflowStep['type'],
             name: `New ${stepType.toLowerCase().replace('_', ' ')}`,
             position: {x: 0, y: 0}, // Will be auto-positioned by dagre layout
-            config: {},
+            // An EXIT runs as it is, so its dialog only saves a reason that changes: it starts with the one shown
+            config: stepType === 'EXIT' ? {reason: 'completed'} : {},
             autoConnect: false, // We manually create transitions to preserve branch information
           },
         );

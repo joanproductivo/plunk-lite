@@ -1324,11 +1324,15 @@ export class SegmentService {
    * Build condition for string fields
    */
   private static buildStringFieldCondition(field: 'email', operator: string, value: unknown): Prisma.ContactWhereInput {
+    // Prisma runs an insensitive `equals` as ILIKE without escaping, so `_` and `%` in the
+    // address would act as wildcards. They still do in `contains`.
+    const literal = String(value).replace(/[\\%_]/g, '\\$&');
+
     switch (operator) {
       case 'equals':
-        return {[field]: {equals: String(value), mode: 'insensitive'}};
+        return {[field]: {equals: literal, mode: 'insensitive'}};
       case 'notEquals':
-        return {NOT: {[field]: {equals: String(value), mode: 'insensitive'}}};
+        return {NOT: {[field]: {equals: literal, mode: 'insensitive'}}};
       case 'contains':
         return {[field]: {contains: String(value), mode: 'insensitive'}};
       case 'notContains':

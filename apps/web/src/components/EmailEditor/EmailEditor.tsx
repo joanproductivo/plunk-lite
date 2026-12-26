@@ -37,7 +37,7 @@ import {useTemplateFieldWarnings, useTemplateValidation} from '../../lib/hooks/u
 import {useEffect, useRef, useState} from 'react';
 import {
   BUTTON_DEFAULTS,
-  detectCustomHtmlPatterns,
+  detectEditorCustomHtmlPatterns,
   isFramedBrand,
   joinEmailMarkers,
   markVisualContent,
@@ -120,7 +120,7 @@ export function EmailEditor({
   const canvas = canvasStyle(emailBrand.look);
 
   // Detect if initial value has custom HTML and start in appropriate mode
-  const initialMode = detectCustomHtmlPatterns(body) ? 'html' : 'visual';
+  const initialMode = detectEditorCustomHtmlPatterns(body) ? 'html' : 'visual';
 
   const [mode, setMode] = useState<'visual' | 'html'>(initialMode);
   // The preview takes the editor's place; the editor stays mounted underneath, so it keeps its history
@@ -261,7 +261,7 @@ export function EmailEditor({
   useEffect(() => {
     if (editor && body !== editor.getHTML() && body !== htmlContent) {
       // Only update editor if in visual mode or if value is simple HTML
-      const isCustomHtml = detectCustomHtmlPatterns(body);
+      const isCustomHtml = detectEditorCustomHtmlPatterns(body);
 
       if (!isCustomHtml && mode === 'visual') {
         editor.commands.setContent(body || '');
@@ -280,7 +280,7 @@ export function EmailEditor({
 
   // Use the same pattern detection as initialization (no editor manipulation)
   const detectCustomHtml = (html: string): boolean => {
-    return detectCustomHtmlPatterns(html);
+    return detectEditorCustomHtmlPatterns(html);
   };
 
   const handleModeToggle = () => {

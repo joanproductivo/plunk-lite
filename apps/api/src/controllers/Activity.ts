@@ -4,6 +4,7 @@ import {ActivityType} from '@plunk/types';
 import {requireAuth, requireEmailVerified} from '../middleware/auth.js';
 import {ActivityService} from '../services/ActivityService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
+import {parseIntParam} from '../utils/intParam.js';
 
 @Controller('activity')
 export class Activity {
@@ -24,7 +25,7 @@ export class Activity {
   @CatchAsync
   public async getActivities(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
-    const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
+    const limit = parseIntParam(req.query.limit, {default: 50, max: 100});
     const cursor = req.query.cursor as string | undefined;
     const contactId = req.query.contactId as string | undefined;
     const startDate = req.query.startDate ? new Date(req.query.startDate as string) : undefined;
@@ -85,7 +86,7 @@ export class Activity {
   @CatchAsync
   public async getRecentCount(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
-    const minutes = Math.min(parseInt(req.query.minutes as string) || 5, 60); // Max 60 minutes
+    const minutes = parseIntParam(req.query.minutes, {default: 5, max: 60}); // Max 60 minutes
 
     const count = await ActivityService.getRecentActivityCount(auth.projectId, minutes);
 
@@ -131,8 +132,8 @@ export class Activity {
   @CatchAsync
   public async getUpcoming(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
-    const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
-    const daysAhead = Math.min(parseInt(req.query.daysAhead as string) || 30, 90);
+    const limit = parseIntParam(req.query.limit, {default: 50, max: 100});
+    const daysAhead = parseIntParam(req.query.daysAhead, {default: 30, max: 90});
 
     const activities = await ActivityService.getUpcomingActivities(auth.projectId, limit, daysAhead);
 

@@ -11,3 +11,4 @@ export * from './slug.js';
 export * from './uploads.js';
 export * from './dateWait.js';
 export * from './domain.js';
+export * from './customValue.js';
