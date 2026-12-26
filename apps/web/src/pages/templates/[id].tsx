@@ -95,7 +95,7 @@ function TemplateEditor() {
     try {
       await network.fetch<Template, typeof TemplateSchemas.update>('PATCH', `/templates/${id}`, {
         name: editedTemplate.name,
-        description: editedTemplate.description || undefined,
+        description: editedTemplate.description ?? undefined,
         subject: editedTemplate.subject,
         body: editedTemplate.body,
         from: editedTemplate.from,

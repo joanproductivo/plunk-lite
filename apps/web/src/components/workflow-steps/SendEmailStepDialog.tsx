@@ -82,7 +82,12 @@ export function SendEmailStepDialog({step, workflowId, open, onOpenChange, onSuc
               </a>
             )}
           </div>
-          <TemplateSearchPicker value={templateId} initialName={step.template?.name} onChange={setTemplateId} />
+          <TemplateSearchPicker
+            id="editTemplate"
+            value={templateId}
+            initialName={step.template?.name}
+            onChange={setTemplateId}
+          />
         </div>
 
         <div>

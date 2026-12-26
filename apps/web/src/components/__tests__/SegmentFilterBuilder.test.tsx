@@ -22,7 +22,14 @@ describe('SegmentFilterBuilder: contacts without the field', () => {
 
   beforeEach(() => {
     vi.mocked(network.fetch).mockImplementation(async (_method, url) => {
-      if (url === '/contacts/fields') return {fields: [{field: 'data.plan', type: 'string'}]};
+      if (url === '/contacts/fields') {
+        return {
+          fields: [
+            {field: 'data.plan', type: 'string'},
+            {field: 'createdAt', type: 'date'},
+          ],
+        };
+      }
       if (url === '/events/names') return {eventNames: []};
       return [];
     });
@@ -38,11 +45,40 @@ describe('SegmentFilterBuilder: contacts without the field', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root.render(<SegmentFilterBuilder condition={condition} onChange={onChange} />));
+    // In a form, as in its pages: Radix's selects keep a native one there
+    await act(async () =>
+      root.render(
+        <form>
+          <SegmentFilterBuilder condition={condition} onChange={onChange} />
+        </form>,
+      ),
+    );
     return onChange;
   };
   const includeButton = () =>
     Array.from(container.querySelectorAll('button')).find(button => button.textContent === INCLUDE);
+
+  it('drops the number of days when a date goes from "within" to a day', async () => {
+    const onChange = await render({
+      logic: 'AND',
+      groups: [{filters: [{field: 'createdAt', operator: 'within', value: 7, unit: 'days'}]}],
+    });
+    const operator = [...container.querySelectorAll('select')].find(select =>
+      [...select.options].some(option => option.value === 'greaterThan'),
+    )!;
+    await act(async () => {
+      operator.value = 'greaterThan';
+      operator.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+
+    const [condition] = onChange.mock.lastCall as [FilterCondition];
+    expect(condition.groups[0]!.filters[0]).toEqual({
+      field: 'createdAt',
+      operator: 'greaterThan',
+      value: '',
+      unit: undefined,
+    });
+  });
 
   it('warns on "not equals" and lets the contacts without the field in, inside the same group', async () => {
     const onChange = await render({logic: 'AND', groups: [{filters: [subscribed, notPro]}]});

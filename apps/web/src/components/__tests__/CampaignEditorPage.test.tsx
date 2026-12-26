@@ -158,6 +158,13 @@ describe('CampaignDetailsPage opt-out topic', () => {
     );
   });
 
+  it('sends an empty description, which removes the saved one', async () => {
+    await open('k1');
+    await save();
+
+    expect(network.fetch).toHaveBeenCalledWith('PUT', '/campaigns/k1', expect.objectContaining({description: ''}));
+  });
+
   it('does not send the topic when it did not change', async () => {
     await open('k1');
     await vi.waitFor(() => expect(text()).toContain('EXCLUIR'));

@@ -4,10 +4,6 @@ import {
   Card,
   CardContent,
   Checkbox,
-  Command,
-  CommandGroup,
-  CommandItem,
-  CommandList,
   ConfirmDialog,
   Dialog,
   DialogContent,
@@ -35,6 +31,7 @@ import {
   type VisibilityState,
 } from '@tanstack/react-table';
 import {DashboardLayout} from '../../components/DashboardLayout';
+import {EventNameInput} from '../../components/EventNameInput';
 import {setWorkflowEnabled} from '../../components/setWorkflowEnabled';
 import {
   BulkActionBar,
@@ -711,18 +708,16 @@ function CreateWorkflowDialog({open, onOpenChange, onSuccess}: CreateWorkflowDia
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [eventName, setEventName] = useState('');
-  const [eventPopoverOpen, setEventPopoverOpen] = useState(false);
   const [allowReentry, setAllowReentry] = useState(false);
   const [keepUntilExit, setKeepUntilExit] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Fetch available event names
-  const {data: eventNamesData} = useSWR<{eventNames: string[]}>(open ? '/events/names' : null, {
-    revalidateOnFocus: false,
-  });
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!eventName.trim()) {
+      toast.error('Choose the event that triggers the workflow');
+      return;
+    }
     setIsSubmitting(true);
 
     try {
@@ -790,62 +785,12 @@ function CreateWorkflowDialog({open, onOpenChange, onSuccess}: CreateWorkflowDia
             <Label htmlFor="createEventName">Trigger event
             <span className="text-red-500"> *</span>
           </Label>
-            {/* Combobox: 可自由輸入 event name，同時提供已追蹤 event 的下拉建議 */}
-            <div className="relative">
-              <Input
-                id="createEventName"
-                type="text"
-                value={eventName}
-                onChange={e => {
-                  setEventName(e.target.value);
-                  setEventPopoverOpen(true);
-                }}
-                onFocus={() => setEventPopoverOpen(true)}
-                onBlur={() => {
-                  // 延遲關閉，讓 CommandItem 的 onSelect 有時間觸發
-                  setTimeout(() => setEventPopoverOpen(false), 150);
-                }}
-                placeholder="e.g., user.signup, email.open"
-                required
-                autoComplete="off"
-              />
-              {eventPopoverOpen && ((eventNamesData?.eventNames?.length ?? 0) > 0 || eventName?.trim()) && (
-                <div className="absolute z-50 w-full mt-1 rounded-md border border-neutral-200 bg-white shadow-md">
-                  <Command>
-                    <CommandList>
-                      <CommandGroup>
-                        {eventNamesData?.eventNames
-                          ?.filter(n => !eventName || n.toLowerCase().includes(eventName.toLowerCase()))
-                          .map(n => (
-                            <CommandItem
-                              key={n}
-                              value={n}
-                              onSelect={() => {
-                                setEventName(n);
-                                setEventPopoverOpen(false);
-                              }}
-                            >
-                              {n}
-                            </CommandItem>
-                          ))}
-                        {eventName?.trim() && !eventNamesData?.eventNames?.some(n => n === eventName.trim()) && (
-                          <CommandItem
-                            key="__custom__"
-                            value={eventName.trim()}
-                            onSelect={() => {
-                              setEventName(eventName.trim());
-                              setEventPopoverOpen(false);
-                            }}
-                          >
-                            Use &ldquo;{eventName.trim()}&rdquo;
-                          </CommandItem>
-                        )}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </div>
-              )}
-            </div>
+            <EventNameInput
+              id="createEventName"
+              value={eventName}
+              onChange={setEventName}
+              placeholder="e.g., user.signup, email.open"
+            />
             <p className="text-xs text-neutral-500 mt-1">
               The event that triggers this workflow to start for a contact
             </p>

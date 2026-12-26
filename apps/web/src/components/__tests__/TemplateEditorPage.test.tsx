@@ -147,6 +147,24 @@ describe('TemplateEditorPage', () => {
     );
   });
 
+  it('empties the description', async () => {
+    const field = container.querySelector<HTMLInputElement>('#description')!;
+    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!;
+    for (const value of ['About A', '']) {
+      await act(async () => {
+        setter.call(field, value);
+        field.dispatchEvent(new Event('input', {bubbles: true}));
+      });
+    }
+
+    vi.mocked(network.fetch).mockResolvedValue({});
+    await act(async () => {
+      container.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    });
+
+    expect(network.fetch).toHaveBeenCalledWith('PATCH', '/templates/a', expect.objectContaining({description: ''}));
+  });
+
   // Plunk Lite: the opt-out topic of a transactional template
   describe('opt-out topic', () => {
     const open = async (id: string, replyTo: string) => {

@@ -35,8 +35,8 @@ describe('WorkflowEditorPage', () => {
   let root: Root;
   let container: HTMLDivElement;
 
-  async function open(steps: object[] = workflow.steps) {
-    const answer = {...workflow, steps};
+  async function open(steps: object[] = workflow.steps, extra: object = {}) {
+    const answer = {...workflow, steps, ...extra};
     vi.mocked(network.fetch).mockImplementation(async method => (method === 'GET' ? answer : {}) as never);
     await act(async () =>
       root.render(
@@ -94,10 +94,33 @@ describe('WorkflowEditorPage', () => {
     expect(await save()).toEqual({name: 'Hello', description: 'Says hello', allowReentry: false});
   });
 
+  it('empties the description', async () => {
+    await open();
+    await act(async () => button('Settings').click());
+    await type('#description', '');
+
+    expect(await save()).toEqual(expect.objectContaining({description: ''}));
+  });
+
+  it('does not save without an event', async () => {
+    await open(workflow.steps, {triggerConfig: null});
+    await act(async () => button('Settings').click());
+    await act(async () => document.querySelector('form')!.requestSubmit());
+
+    expect(toast.error).toHaveBeenCalledWith('Choose the event that triggers the workflow');
+    expect(network.fetch).not.toHaveBeenCalled();
+  });
+
   it('sends the trigger when the event changes', async () => {
     await open();
     await act(async () => button('Settings').click());
-    await type('#eventName', 'user.created');
+    await act(async () => document.querySelector<HTMLButtonElement>('#eventName')!.click());
+    await type('[cmdk-input]', 'user.created');
+    await act(async () => {
+      document
+        .querySelector('[cmdk-input]')!
+        .dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    });
 
     expect(await save()).toEqual(expect.objectContaining({triggerConfig: {eventName: 'user.created'}}));
   });

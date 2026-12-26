@@ -485,9 +485,10 @@ const FilterRow = memo(function FilterRow({
                 updatedFilter.value = typeof updatedFilter.value === 'number' && updatedFilter.value > 0 ? updatedFilter.value : 7;
               }
 
-              // If switching to an operator that needs a value but we don't have one, set default
-              // Skip when entering a unit-based operator — it already set the value above
-              if (newNeedsValue && !oldNeedsValue && !newNeedsUnit) {
+              // If switching to an operator that needs a value but we don't have one, set default; a number
+              // of days is not one for a date either. Skip when entering a unit-based operator — it
+              // already set the value above
+              if (newNeedsValue && !newNeedsUnit && (!oldNeedsValue || oldNeedsUnit)) {
                 updatedFilter.value = getDefaultValueForType(fieldType);
               }
 

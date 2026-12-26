@@ -135,7 +135,12 @@ describe('renaming a step', () => {
 
   it('keeps a time limit of 90 seconds when something else changes', async () => {
     await open('WAIT_FOR_EVENT', {eventName: 'order.paid', timeout: 90});
-    await type(document.querySelector<HTMLInputElement>('#editEventName')!, 'order.shipped');
+    await act(async () => document.querySelector<HTMLButtonElement>('#editEventName')!.click());
+    const search = document.querySelector<HTMLInputElement>('[cmdk-input]')!;
+    await type(search, 'order.shipped');
+    await act(async () => {
+      search.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    });
 
     expect((await save()).config).toEqual({eventName: 'order.shipped', timeout: 90});
   });

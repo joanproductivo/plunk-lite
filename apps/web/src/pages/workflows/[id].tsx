@@ -17,16 +17,13 @@ import {
   DialogTitle,
   Input,
   Label,
-  Command,
-  CommandGroup,
-  CommandItem,
-  CommandList,
   IconSpinner,
   Switch,
 } from '@plunk/ui';
 import type {Workflow, WorkflowStep, WorkflowTransition} from '@plunk/db';
 import type {ParkedGroup, StepWait} from '@plunk/types';
 import {DashboardLayout} from '../../components/DashboardLayout';
+import {EventNameInput} from '../../components/EventNameInput';
 import {network} from '../../lib/network';
 import {workflowProblems} from '../../lib/workflowProblems';
 import {
@@ -483,7 +480,6 @@ function SettingsDialog({workflow, parkedTotal, open, onOpenChange, onSave}: Set
   const [allowReentry, setAllowReentry] = useState(workflow.allowReentry ?? false);
   const [keepUntilExit, setKeepUntilExit] = useState(workflow.keepUntilExit ?? false);
   const [eventName, setEventName] = useState(triggerConfig?.eventName ?? '');
-  const [eventPopoverOpen, setEventPopoverOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Sync state when workflow changes or dialog opens
@@ -498,25 +494,23 @@ function SettingsDialog({workflow, parkedTotal, open, onOpenChange, onSave}: Set
     }
   }, [open, workflow]);
 
-  // Fetch available event names
-  const {data: eventNamesData} = useSWR<{eventNames: string[]}>(open ? '/events/names' : null, {
-    revalidateOnFocus: false,
-  });
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!eventName.trim()) {
+      toast.error('Choose the event that triggers the workflow');
+      return;
+    }
     setIsSubmitting(true);
 
     try {
       await onSave({
         name,
-        description: description || undefined,
+        description,
         allowReentry,
         // Only when it changes: the switch lives in a table of its own (Plunk Lite)
         keepUntilExit: keepUntilExit !== (workflow.keepUntilExit ?? false) ? keepUntilExit : undefined,
         // Only when it changes: the API refuses a new trigger while contacts are in the workflow
-        triggerConfig:
-          eventName.trim() && eventName.trim() !== triggerConfig?.eventName ? {eventName: eventName.trim()} : undefined,
+        triggerConfig: eventName.trim() !== triggerConfig?.eventName ? {eventName: eventName.trim()} : undefined,
       });
     } finally {
       setIsSubmitting(false);
@@ -552,50 +546,12 @@ function SettingsDialog({workflow, parkedTotal, open, onOpenChange, onSave}: Set
             <Label htmlFor="eventName">Trigger event
             <span className="text-red-500"> *</span>
           </Label>
-            <div className="relative">
-              <Input
-                id="eventName"
-                type="text"
-                value={eventName}
-                onChange={e => {
-                  setEventName(e.target.value);
-                  setEventPopoverOpen(true);
-                }}
-                onFocus={() => setEventPopoverOpen(true)}
-                onBlur={() => {
-                  setTimeout(() => setEventPopoverOpen(false), 150);
-                }}
-                placeholder="e.g., user.signup, email.open"
-                required
-                autoComplete="off"
-              />
-              {eventPopoverOpen && ((eventNamesData?.eventNames?.length ?? 0) > 0 || eventName?.trim()) && (
-                <div className="absolute z-50 w-full mt-1 rounded-md border border-neutral-200 bg-white shadow-md">
-                  <Command>
-                    <CommandList>
-                      <CommandGroup>
-                        {eventNamesData?.eventNames
-                          ?.filter(n => !eventName || n.toLowerCase().includes(eventName.toLowerCase()))
-                          .map(n => (
-                            <CommandItem key={n} value={n} onSelect={() => { setEventName(n); setEventPopoverOpen(false); }}>
-                              {n}
-                            </CommandItem>
-                          ))}
-                        {eventName?.trim() && !eventNamesData?.eventNames?.some(n => n === eventName.trim()) && (
-                          <CommandItem
-                            key="__custom__"
-                            value={eventName.trim()}
-                            onSelect={() => { setEventName(eventName.trim()); setEventPopoverOpen(false); }}
-                          >
-                            Use &ldquo;{eventName.trim()}&rdquo;
-                          </CommandItem>
-                        )}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </div>
-              )}
-            </div>
+            <EventNameInput
+              id="eventName"
+              value={eventName}
+              onChange={setEventName}
+              placeholder="e.g., user.signup, email.open"
+            />
             <p className="text-xs text-neutral-500 mt-1">
               The event that triggers this workflow to start for a contact
             </p>
