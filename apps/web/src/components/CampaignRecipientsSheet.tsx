@@ -231,7 +231,7 @@ function RecipientPage({
         <li key={recipient.emailId}>
           <Link
             href={`/contacts/${recipient.contactId}`}
-            className="group flex items-center gap-3 px-6 py-3 transition-colors hover:bg-neutral-50"
+            className="group flex items-center gap-3 px-6 py-3 transition-colors hover:bg-hover"
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm text-neutral-900">{recipient.email}</span>

@@ -50,7 +50,13 @@ function SocialIconPreview({
   const inset = shape === 'plain' ? 0 : (ICON_GRID / ICON_IN_SHAPE - ICON_GRID) / 2;
   const box = ICON_GRID + inset * 2;
   return (
-    <svg width={size} height={size} viewBox={`${-inset} ${-inset} ${box} ${box}`} aria-label={SOCIAL_NETWORKS[network]}>
+    <svg
+      width={size}
+      height={size}
+      viewBox={`${-inset} ${-inset} ${box} ${box}`}
+      aria-label={SOCIAL_NETWORKS[network]}
+      className="always-light bg-white"
+    >
       {shape === 'circle' && <circle cx={ICON_GRID / 2} cy={ICON_GRID / 2} r={box / 2} fill={fill} />}
       {shape === 'square' && (
         <rect x={-inset} y={-inset} width={box} height={box} rx={box * SQUARE_RADIUS} fill={fill} />

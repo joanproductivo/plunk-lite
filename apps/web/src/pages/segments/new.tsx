@@ -1,4 +1,4 @@
-import {Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label} from '@plunk/ui';
+import {Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox, Input, Label} from '@plunk/ui';
 import {NextSeo} from 'next-seo';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {SegmentFilterBuilder} from '../../components/SegmentFilterBuilder';
@@ -154,12 +154,11 @@ export default function NewSegmentPage() {
                 </div>
 
                 <div className="flex items-start gap-3 p-4 bg-neutral-50 rounded-lg border border-neutral-200">
-                  <input
+                  <Checkbox
                     id="trackMembership"
-                    type="checkbox"
                     checked={trackMembership}
-                    onChange={e => setTrackMembershipChoice(e.target.checked)}
-                    className="mt-1 h-4 w-4 text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 border-neutral-300 rounded"
+                    onCheckedChange={checked => setTrackMembershipChoice(checked === true)}
+                    className="mt-1 border-neutral-300 bg-white"
                   />
                   <div className="flex-1">
                     <Label htmlFor="trackMembership" className="font-medium cursor-pointer">

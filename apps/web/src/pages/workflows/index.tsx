@@ -592,7 +592,7 @@ export default function WorkflowsPage() {
                         <Link
                           href={`/workflows/${workflow.id}`}
                           data-card-link=""
-                          className="flex-1 block p-6 pb-4 hover:bg-neutral-50/50 transition-colors rounded-t-xl focus-visible:outline-none"
+                          className="flex-1 block p-6 pb-4 hover:bg-hover/50 transition-colors rounded-t-xl focus-visible:outline-none"
                           aria-label={`Open ${workflow.name}`}
                         >
                           <div className="flex items-start justify-between gap-3">
@@ -797,12 +797,11 @@ function CreateWorkflowDialog({open, onOpenChange, onSuccess}: CreateWorkflowDia
           </div>
 
           <div className="flex items-start gap-3">
-            <input
+            <Checkbox
               id="allowReentry"
-              type="checkbox"
               checked={allowReentry}
-              onChange={e => setAllowReentry(e.target.checked)}
-              className="mt-0.5 h-4 w-4 text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 border-neutral-300 rounded"
+              onCheckedChange={checked => setAllowReentry(checked === true)}
+              className="mt-0.5 border-neutral-300 bg-white"
             />
             <div className="flex-1">
               <Label htmlFor="allowReentry" className="font-medium cursor-pointer">
@@ -815,12 +814,11 @@ function CreateWorkflowDialog({open, onOpenChange, onSuccess}: CreateWorkflowDia
           </div>
 
           <div className="flex items-start gap-3">
-            <input
+            <Checkbox
               id="keepUntilExit"
-              type="checkbox"
               checked={keepUntilExit}
-              onChange={e => setKeepUntilExit(e.target.checked)}
-              className="mt-0.5 h-4 w-4 text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 border-neutral-300 rounded"
+              onCheckedChange={checked => setKeepUntilExit(checked === true)}
+              className="mt-0.5 border-neutral-300 bg-white"
             />
             <div className="flex-1">
               <Label htmlFor="keepUntilExit" className="font-medium cursor-pointer">

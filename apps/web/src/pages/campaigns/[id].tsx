@@ -922,7 +922,7 @@ function CampaignDetails() {
                           onClick={() => setEditedCampaign({...editedCampaign, type: value})}
                           className={`flex items-center justify-between w-full min-h-[44px] px-4 py-3 rounded-lg border-2 text-left transition-colors ${
                             (editedCampaign.type ?? c.type) === value
-                              ? 'border-neutral-900 bg-neutral-50'
+                              ? 'border-neutral-900 bg-hover'
                               : 'border-neutral-200 hover:border-neutral-300'
                           }`}
                         >
@@ -1139,7 +1139,7 @@ function CampaignDetails() {
                           }}
                           className={`min-h-[40px] px-3 py-2 rounded-lg border text-sm text-left transition-colors ${
                             isActive
-                              ? 'border-neutral-900 bg-neutral-50 text-neutral-900 font-medium'
+                              ? 'border-neutral-900 bg-hover text-neutral-900 font-medium'
                               : 'border-neutral-200 text-neutral-700 hover:border-neutral-400 hover:text-neutral-900'
                           }`}
                         >
@@ -1594,7 +1594,7 @@ function CampaignDetails() {
               {/* Email Body Preview */}
               <div>
                 <p className="text-sm font-medium text-neutral-700 mb-3">Message content</p>
-                <div className="border-2 border-neutral-200 rounded-lg overflow-hidden bg-white">
+                <div className="always-light border-2 border-neutral-200 rounded-lg overflow-hidden bg-white">
                   <div className="p-6 max-h-96 overflow-y-auto">
                     <div className="prose prose-base max-w-none" dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(c.body)}} />
                   </div>

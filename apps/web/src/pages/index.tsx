@@ -235,7 +235,7 @@ function CompactActivityRow({activity}: {activity: Activity}) {
       animate={{opacity: 1, y: 0}}
       exit={{opacity: 0, y: 8}}
       transition={{duration: 0.35, ease: [0.22, 1, 0.36, 1]}}
-      className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-neutral-50"
+      className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-hover"
     >
       <div className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md ${tone.bg}`}>
         <Icon className={`h-4 w-4 ${tone.fg}`} />

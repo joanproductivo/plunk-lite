@@ -125,7 +125,7 @@ export function BillingInvoices({projectId, hasSubscription, onManageBilling}: B
               {recentInvoices.map(invoice => (
                 <div
                   key={invoice.id}
-                  className="border border-neutral-200 rounded-lg p-4 hover:bg-neutral-50 transition-colors"
+                  className="border border-neutral-200 rounded-lg p-4 hover:bg-hover transition-colors"
                 >
                   <div className="flex items-start justify-between">
                     <div className="flex-1">

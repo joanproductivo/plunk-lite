@@ -103,7 +103,7 @@ function ButtonForm({
         )}
       </div>
       <ButtonStyleFields idPrefix="button" value={attrs} onChange={style => setAttrs(prev => ({...prev, ...style}))} />
-      <div className="rounded border border-neutral-200 bg-neutral-50 p-4">
+      <div className="always-light rounded border border-neutral-200 bg-neutral-50 p-4">
         <ButtonFace
           button={{
             ...attrs,

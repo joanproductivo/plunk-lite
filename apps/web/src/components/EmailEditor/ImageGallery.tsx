@@ -44,7 +44,7 @@ export function ImageGallery({onPick}: {onPick: (url: string) => void}) {
             type="button"
             title={describe(image)}
             onClick={() => onPick(image.url)}
-            className="overflow-hidden rounded border border-neutral-200 hover:ring-2 hover:ring-neutral-400"
+            className="always-light overflow-hidden rounded border bg-white border-neutral-200 hover:ring-2 hover:ring-neutral-400"
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- images hosted in the project's storage */}
             <img

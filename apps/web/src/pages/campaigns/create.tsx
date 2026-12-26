@@ -179,7 +179,7 @@ export default function CreateCampaignPage() {
       <DashboardLayout>
         {loadingTemplate && (
           <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
-            <div className="bg-white rounded-lg p-5 flex items-center gap-3">
+            <div className="elevated bg-white rounded-lg p-5 flex items-center gap-3">
               <IconSpinner />
               <p className="text-sm text-neutral-700">Loading template...</p>
             </div>
@@ -269,7 +269,7 @@ export default function CreateCampaignPage() {
                               onClick={() => setCampaignType(value)}
                               className={`flex items-center justify-between w-full min-h-[44px] px-4 py-3 rounded-lg border-2 text-left transition-colors ${
                                 campaignType === value
-                                  ? 'border-neutral-900 bg-neutral-50'
+                                  ? 'border-neutral-900 bg-hover'
                                   : 'border-neutral-200 hover:border-neutral-300'
                               }`}
                             >

@@ -1,4 +1,8 @@
+import {themeScript} from '@plunk/ui/theme-script';
 import {Head, Html, Main, NextScript} from 'next/document';
+
+/** First path segments of the pages opened from an email. The last two are Plunk Lite's. */
+const ALWAYS_LIGHT_PATHS = ['unsubscribe', 'subscribe', 'manage', 'confirm', 'opt-out'];
 
 function Document({locale}: {locale: string}) {
   return (
@@ -40,8 +44,10 @@ function Document({locale}: {locale: string}) {
         <meta name="apple-mobile-web-app-title" content="Plunk" />
         <meta name="application-name" content="Plunk" />
         <meta name="msapplication-TileColor" content="#da532c" />
-        <meta name="theme-color" content="#ffffff" />
+        <meta name="theme-color" content="#ffffff" data-light="#ffffff" data-dark="#1e1e1e" />
         <link rel="manifest" href="/favicon/site.webmanifest" />
+        {/* The pages a project's own contacts see stay light: that visitor never chose a Plunk theme. */}
+        <script dangerouslySetInnerHTML={{__html: themeScript(ALWAYS_LIGHT_PATHS)}} />
       </Head>
       <body className="antialiased cursor-default scroll-smooth text-neutral-800">
         <Main />

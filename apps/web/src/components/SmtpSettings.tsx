@@ -40,17 +40,17 @@ export function SmtpSettings({smtpConfig}: SmtpSettingsProps) {
   return (
     <div className="space-y-6">
       {isDevelopment && (
-        <Card className="border-yellow-200 bg-yellow-50">
+        <Card className="border-amber-200 bg-amber-50">
           <CardHeader>
-            <CardTitle className="text-yellow-900 text-base flex items-center gap-2">
+            <CardTitle className="text-amber-900 text-base flex items-center gap-2">
               <Server className="h-4 w-4" />
               Development mode
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm text-yellow-800">
+            <p className="text-sm text-amber-800">
               SMTP server is running in development mode without TLS encryption. Only use for local testing. For
-              production, configure the <code className="bg-yellow-100 px-1 py-0.5 rounded text-xs">SMTP_DOMAIN</code>{' '}
+              production, configure the <code className="bg-amber-100 px-1 py-0.5 rounded text-xs">SMTP_DOMAIN</code>{' '}
               environment variable and mount TLS certificates.
             </p>
           </CardContent>

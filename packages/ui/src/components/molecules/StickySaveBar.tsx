@@ -26,7 +26,7 @@ export function StickySaveBar({status, onSave, className}: StickySaveBarProps) {
           exit={{opacity: 0, y: 20, scale: 0.95}}
           transition={{type: 'spring', stiffness: 300, damping: 25}}
           className={cn(
-            'fixed bottom-6 right-6 z-50 w-72 rounded-md border border-neutral-200 bg-white shadow-lg',
+            'elevated fixed bottom-6 right-6 z-50 w-72 rounded-md border border-neutral-200 bg-white shadow-lg',
             className,
           )}
         >

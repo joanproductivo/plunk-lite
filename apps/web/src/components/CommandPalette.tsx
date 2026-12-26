@@ -9,6 +9,9 @@ import {
   CommandList,
   CommandSeparator,
   Kbd,
+  setThemePreference,
+  THEME_OPTIONS,
+  useThemePreference,
 } from '@plunk/ui';
 import {
   Activity,
@@ -90,6 +93,7 @@ function ShortcutHint({shortcut}: {shortcut: [string, string]}) {
 export function CommandPalette() {
   const router = useRouter();
   const {activeProject, availableProjects, setActiveProject} = useActiveProject();
+  const theme = useThemePreference();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -192,6 +196,10 @@ export function CommandPalette() {
     ? CREATE_ACTIONS.filter(a => matches(a.label, query) || matches(a.keywords, query))
     : CREATE_ACTIONS;
 
+  const filteredThemes = shouldSearch
+    ? THEME_OPTIONS.filter(({label}) => matches(`${label} theme ${label} mode appearance`, query))
+    : THEME_OPTIONS;
+
   const filteredProjects = availableProjects.filter(p => matches(p.name, debouncedQuery || query));
 
   const switchProject = (project: (typeof availableProjects)[number]) => {
@@ -227,6 +235,7 @@ export function CommandPalette() {
       segments.length > 0 ||
       filteredNavActions.length > 0 ||
       filteredCreateActions.length > 0 ||
+      filteredThemes.length > 0 ||
       filteredProjects.length > 0
     : true;
 
@@ -438,6 +447,28 @@ export function CommandPalette() {
                   <span>Documentation</span>
                 </CommandItem>
               )}
+            </CommandGroup>
+          </>
+        )}
+
+        {filteredThemes.length > 0 && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading="Theme">
+              {filteredThemes.map(({value, label, icon: Icon}) => (
+                <CommandItem
+                  key={value}
+                  value={`theme-${value} theme ${value} mode appearance`}
+                  onSelect={() => {
+                    setThemePreference(value);
+                    setOpen(false);
+                  }}
+                >
+                  <Icon className="mr-3 h-4 w-4 text-neutral-400 shrink-0" />
+                  <span>{label}</span>
+                  {theme === value && <Check className="ml-auto h-4 w-4 text-neutral-400 shrink-0" />}
+                </CommandItem>
+              ))}
             </CommandGroup>
           </>
         )}

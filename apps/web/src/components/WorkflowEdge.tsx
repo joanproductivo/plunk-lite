@@ -70,7 +70,7 @@ export function WorkflowEdge({
           onMouseLeave={() => setHovered(false)}
         >
           {hovered ? (
-            <div className="flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white p-0.5 shadow-md">
+            <div className="elevated flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white p-0.5 shadow-md">
               <button
                 type="button"
                 onClick={onInsert}
