@@ -28,7 +28,7 @@ const CommandDialog = ({children, ...props}: React.ComponentProps<typeof DialogP
           onCloseAutoFocus={e => e.preventDefault()}
           className={cn(
             'fixed inset-x-0 top-[14%] z-50 mx-auto w-[92vw] max-w-2xl outline-none',
-            'overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl',
+            'elevated overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl',
             'duration-150',
             'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-top-3',
             'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:slide-out-to-top-3',
@@ -102,7 +102,7 @@ function CommandItem({className, ref, ...props}: React.ComponentProps<typeof Com
     <CommandPrimitive.Item
       ref={ref}
       className={cn(
-        'relative flex w-full cursor-pointer select-none items-center rounded-md px-3 py-2.5 text-sm outline-none text-neutral-900 aria-selected:bg-neutral-100 aria-selected:text-neutral-900 data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 hover:bg-neutral-50',
+        'relative flex w-full cursor-pointer select-none items-center rounded-md px-3 py-2.5 text-sm outline-none text-neutral-900 aria-selected:bg-neutral-100 aria-selected:text-neutral-900 data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 hover:bg-hover',
         className,
       )}
       {...props}

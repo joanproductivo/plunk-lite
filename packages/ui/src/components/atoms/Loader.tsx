@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import {useEffect, useState} from 'react';
 import {useRouter} from 'next/router';
+import {setThemePreference} from '../../lib';
 import {IconSpinner} from './IconSpinner';
 
 export interface LoaderProps {
@@ -23,6 +24,8 @@ export function Loader({message, showLogo = true}: LoaderProps) {
     });
     localStorage.clear();
     sessionStorage.clear();
+    // The theme went with it, and this tab gets no storage event of its own.
+    setThemePreference('system');
     void router.push('/auth/login');
   };
 
@@ -30,7 +33,7 @@ export function Loader({message, showLogo = true}: LoaderProps) {
     <div className="h-screen flex items-center justify-center bg-white">
       <div className="flex flex-col items-center gap-6 animate-in fade-in duration-500">
         {showLogo && (
-          <Image src="/assets/logo.png" alt="Plunk" width={40} height={40} className="rounded-lg" priority />
+          <Image src="/assets/logo.png" alt="Plunk" width={40} height={40} className="rounded-lg dark:invert" priority />
         )}
 
         <IconSpinner />

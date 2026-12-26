@@ -160,8 +160,8 @@ export function ConfirmDialog({
             {cancelText}
           </Button>
           <Button type="button" variant={variant} onClick={handleConfirm} disabled={!canConfirm}>
-            {/* Both confirm variants are filled, so the spinner is light on either. */}
-            {isLoading && <IconSpinner size="sm" className="border-white/30 border-t-white" />}
+            {/* The spinner takes the button's text colour: one variant is dark on light in the dark theme. */}
+            {isLoading && <IconSpinner size="sm" className="border-current/30 border-t-current" />}
             {isLoading ? loadingText : confirmText}
           </Button>
         </DialogFooter>
