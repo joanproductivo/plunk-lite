@@ -46,14 +46,15 @@ function deriveTimeoutAmountUnit(timeoutSeconds: number): {amount: string; unit:
   if (timeoutSeconds % SECONDS_PER_UNIT.minutes === 0) {
     return {amount: String(timeoutSeconds / SECONDS_PER_UNIT.minutes), unit: 'minutes'};
   }
-  return {amount: String(Math.round(timeoutSeconds / SECONDS_PER_UNIT.hours)), unit: 'hours'};
+  // At least one: a 0 would read as no time limit
+  return {amount: String(Math.max(1, Math.round(timeoutSeconds / SECONDS_PER_UNIT.minutes))), unit: 'minutes'};
 }
 
 export function WaitForEventStepDialog({step, workflowId, open, onOpenChange, onSuccess}: EditStepDialogProps) {
   const config = getStepConfig(step);
 
-  // A saved 0 means no time limit and stays 0; a new step still proposes one day
-  const initialTimeout = deriveTimeoutAmountUnit(config.timeout === 0 ? 0 : Number(config.timeout) || 86400);
+  // Without a timeout, or with 0, the wait has no time limit; only a new step proposes one day
+  const initialTimeout = deriveTimeoutAmountUnit(Number(config.timeout) || (config.eventName ? 0 : 86400));
   const initialUnit: TimeUnit = isTimeUnit(initialTimeout.unit) ? initialTimeout.unit : 'days';
 
   const [name, setName] = useState(step.name);

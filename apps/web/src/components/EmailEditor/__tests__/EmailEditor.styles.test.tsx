@@ -5,6 +5,7 @@ import {
   buttonStyle,
   detectEditorCustomHtmlPatterns,
   joinEmailMarkers,
+  socialBlockHtml,
   splitEmailMarkers,
   videoImageStyle,
 } from '@plunk/shared';
@@ -42,6 +43,11 @@ const BLOCKS = [
   `<p style="text-align: center;"><a class="email-video" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" style="text-decoration: none;"><img class="email-image" src="https://example.com/v.png" alt="Play" style="${videoImageStyle('medium')}"></a></p>`,
   '<p style="text-align: center"><a href="https://example.com" style="text-decoration: none;"><img class="email-image" src="https://example.com/a.png" style="display: block; margin-left: auto; margin-right: auto; border: 0px"></a></p>',
   '<div class="email-box" style="background-color: #f3f4f6; color: #222222;"><p>In a box</p></div>',
+  socialBlockHtml(
+    [{network: 'instagram', url: 'https://example.com/me', icon: 'https://example.com/i.png'}],
+    'medium',
+    'center',
+  ),
   '<ul><li><p>One</p></li></ul>',
 ].join('');
 
@@ -107,7 +113,15 @@ describe('EmailEditor and inline styles', () => {
 
     await act(async () => visual()!.editor.commands.insertContentAt(0, '<p>New</p>'));
     const saved = splitEmailMarkers(value).body;
-    for (const name of ['email-button', 'email-spacer', 'email-video', 'email-box', 'email-image', '<hr style']) {
+    for (const name of [
+      'email-button',
+      'email-spacer',
+      'email-video',
+      'email-box',
+      'email-social',
+      'email-image',
+      '<hr style',
+    ]) {
       expect(saved).toContain(name);
     }
     expect(detectEditorCustomHtmlPatterns(saved)).toBe(false);

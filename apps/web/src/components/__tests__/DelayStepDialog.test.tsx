@@ -139,7 +139,6 @@ describe('DelayStepDialog - waiting until a date', () => {
       name: 'Until the live',
       config: {...config, spreadMinutes: 240},
     });
-
   });
 
   it('saves no spread for "Don\'t spread"', async () => {

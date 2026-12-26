@@ -20,6 +20,7 @@ const typedFields = [
   {field: 'contact.data.city', type: 'string', category: 'Custom Data'},
   {field: 'contact.data.points', type: 'number', category: 'Custom Data'},
   {field: 'contact.subscribed', type: 'boolean', category: 'Contact Fields'},
+  {field: 'contact.data.visit', type: 'date', category: 'Custom Data'},
   {field: 'event.amount', type: 'string', category: 'Event Data'},
 ];
 
@@ -33,7 +34,7 @@ const RESPONSES: Record<string, unknown> = {
 let root: Root;
 let container: HTMLDivElement;
 
-async function open(type: string, config: Record<string, unknown>, extra: object = {}) {
+async function open(type: string, config: Record<string, unknown>, extra: object = {}, waitsForFields = true) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -56,6 +57,7 @@ async function open(type: string, config: Record<string, unknown>, extra: object
       </SWRConfig>,
     ),
   );
+  if (!waitsForFields) return;
   await vi.waitFor(() => expect(document.body.textContent).not.toContain('Loading fields'));
 }
 
@@ -130,6 +132,40 @@ describe('renaming a step', () => {
     await open('DELAY', {});
 
     expect(await save()).toEqual({name: 'Step', config: {amount: 24, unit: 'hours'}});
+  });
+
+  it('does not save a condition before the types of its fields are known', async () => {
+    const fields = RESPONSES['/workflows/fields'];
+    RESPONSES['/workflows/fields'] = new Promise(() => {});
+    try {
+      await open('CONDITION', {field: 'contact.data.city', operator: 'equals', value: 'a'}, {}, false);
+      await act(async () => form().requestSubmit());
+    } finally {
+      RESPONSES['/workflows/fields'] = fields;
+    }
+
+    expect(network.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['2026-11-04T10:30', '2026-11-04'],
+    ['TBD', 'TBD'],
+  ])('saves %j on a branch of a date as %j', async (typed, saved) => {
+    const branch = {id: 'a', name: 'A', operator: 'equals', value: '2026-01-01'};
+    await open('CONDITION', {mode: 'multi', field: 'contact.data.visit', branches: [branch]});
+    await type([...form().querySelectorAll('input')].find(i => i.value === '2026-01-01')!, typed);
+
+    expect((await save()).config).toMatchObject({branches: [{value: saved}]});
+  });
+
+  it('shows a wait without a time limit as such, and one of 90 seconds as minutes', async () => {
+    await open('WAIT_FOR_EVENT', {eventName: 'order.paid'});
+    expect([...form().querySelectorAll<HTMLInputElement>('input[type=number]')].map(i => i.value)).toEqual(['0']);
+    await act(async () => root.unmount());
+
+    await open('WAIT_FOR_EVENT', {eventName: 'order.paid', timeout: 90});
+    expect([...form().querySelectorAll<HTMLInputElement>('input[type=number]')].map(i => i.value)).toEqual(['2']);
+    expect(form().textContent).toContain('Minutes');
   });
 
   it('keeps a time limit of 90 seconds when something else changes', async () => {

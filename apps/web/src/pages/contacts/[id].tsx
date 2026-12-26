@@ -87,6 +87,7 @@ function ContactDetail({id}: {id: string | undefined}) {
       return;
     }
 
+    // The form is inert meanwhile, so nothing typed while it is saved is lost
     setIsSubmitting(true);
     try {
       // Plunk Lite: only what was touched. `subscribed` alone would end a pause or withdraw a
@@ -97,8 +98,7 @@ function ContactDetail({id}: {id: string | undefined}) {
       });
       toast.success('Contact updated');
       await mutate(current => current && {...current, ...updated});
-      // What was typed while it was being saved is still to be saved
-      setDraft(current => (current === draft ? {} : current));
+      setDraft({});
       // Its data and subscription decide which dynamic segments it matches
       void mutateKey(`/contacts/${id}/segments`);
     } catch (error) {
@@ -242,7 +242,7 @@ function ContactDetail({id}: {id: string | undefined}) {
                   <CardTitle>Contact information</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <form onSubmit={handleSubmit} className="space-y-4">
+                  <form onSubmit={handleSubmit} inert={isSubmitting} className="space-y-4">
                     <div>
                       <Label htmlFor="email">Email address</Label>
                       <Input

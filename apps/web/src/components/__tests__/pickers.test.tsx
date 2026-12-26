@@ -36,7 +36,7 @@ async function render(picker: (value: string, change: (value: string) => void) =
     );
   }
   const fetcher = async (url: string) => {
-    if (url === '/events/names') return {eventNames: ['order.paid', 'user.signup', 'user.signup.free']};
+    if (url === '/events/names') return {eventNames: ['order.paid', 'user.signup.free', 'user.signup']};
     const search = new URLSearchParams(url.split('?')[1]).get('search')?.toLowerCase() ?? '';
     const data = TEMPLATES.filter(template => template.name.toLowerCase().includes(search));
     return {data, total: data.length};
@@ -87,7 +87,7 @@ describe('EventNameInput', () => {
 
   it('offers the tracked events, and picks the one clicked', async () => {
     await open();
-    expect(options()).toEqual(['order.paid', 'user.signup', 'user.signup.free']);
+    expect(options()).toEqual(['order.paid', 'user.signup.free', 'user.signup']);
 
     await act(async () => document.querySelectorAll<HTMLElement>('[cmdk-item]')[0]!.click());
 
@@ -99,11 +99,19 @@ describe('EventNameInput', () => {
   it('takes with Enter the name as typed, not a longer one that contains it', async () => {
     await open();
     await type('user.sign');
-    expect(options()).toEqual(['Use “user.sign”', 'user.signup', 'user.signup.free']);
+    expect(options()).toEqual(['Use “user.sign”', 'user.signup.free', 'user.signup']);
 
     await press('Enter');
 
     expect(onChange).toHaveBeenCalledWith('user.sign');
+  });
+
+  it('takes with Enter a tracked event typed whole, though a more used one contains it', async () => {
+    await open();
+    await type('user.signup');
+    await press('Enter');
+
+    expect(onChange.mock.calls).toEqual([['user.signup']]);
   });
 
   it('keeps what was typed on a click outside', async () => {
@@ -146,5 +154,15 @@ describe('TemplateSearchPicker', () => {
 
     expect(onChange).toHaveBeenCalledWith('t2');
     expect(trigger().textContent).toBe('Receipt');
+  });
+
+  it('does not pick from the previous results before the search answers', async () => {
+    await render((value, change) => <TemplateSearchPicker id="picker" value={value} onChange={change} />);
+    await vi.waitFor(() => expect(options()).toHaveLength(2));
+
+    await type('rec');
+    await press('Enter');
+
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

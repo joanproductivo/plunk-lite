@@ -7,7 +7,7 @@ const NUMERIC_RE = /^-?(0|[1-9]\d*)(\.\d+)?$/;
  * Plunk Lite: the number a text stands for, or `undefined` when it should stay text: anything not
  * written as a plain integer or decimal (`08001`, `+34600111222`), and an integer too large to be
  * stored without changing its last digits. One rule for the CSV import, a contact's custom fields and
- * the values of workflow conditions, so the same text is stored the same way from all three.
+ * the workflow conditions on an event field, so the same text is stored the same way from all three.
  */
 export function toSafeNumber(text: string): number | undefined {
   const trimmed = text.trim();

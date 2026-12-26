@@ -122,6 +122,7 @@ function SegmentDetail({id}: {id: string | undefined}) {
       return;
     }
 
+    // The form is inert meanwhile, so nothing typed while it is saved is lost
     setIsSubmitting(true);
     try {
       const updated = await network.fetch<SegmentWithType, typeof SegmentSchemas.update>(
@@ -131,8 +132,7 @@ function SegmentDetail({id}: {id: string | undefined}) {
       );
       toast.success('Segment updated');
       await mutate(current => current && {...current, ...updated});
-      // What was typed while it was being saved is still to be saved
-      setDraft(current => (current === draft ? {} : current));
+      setDraft({});
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Couldn’t save the segment. Try again.');
     } finally {
@@ -301,7 +301,7 @@ function SegmentDetail({id}: {id: string | undefined}) {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Edit Form */}
           <div className="lg:col-span-2 space-y-6">
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form onSubmit={handleSubmit} inert={isSubmitting} className="space-y-6">
               {/* Basic Info */}
               <Card>
                 <CardHeader>

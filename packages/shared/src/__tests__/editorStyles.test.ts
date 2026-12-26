@@ -13,6 +13,8 @@ describe('detectEditorCustomHtmlPatterns', () => {
     ['a background on a text', '<span style="color: red; background-color: yellow">Hi</span>'],
     ['a coloured link', '<a href="https://example.com" style="color: red">Hi</a>'],
     ['an image of its own', '<img src="https://example.com/a.png" style="width: 50%">'],
+    ['an alignment the editor does not have', '<p style="text-align: start">Hi</p>'],
+    ['a style after a > in another attribute', '<p title="a > b" style="margin: 0">Hi</p>'],
     ['a level 4 heading', '<h4 style="text-align: center">Hi</h4>'],
   ])('is true for %s, which is still sent with the standard layout', (_, html) => {
     expect(detectEditorCustomHtmlPatterns(html)).toBe(true);

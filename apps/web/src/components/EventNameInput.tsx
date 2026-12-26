@@ -32,8 +32,10 @@ export function EventNameInput({id, value, onChange, placeholder}: EventNameInpu
 
   const eventNames = data?.eventNames ?? [];
   const typed = query.trim();
-  const suggestions = eventNames.filter(name => name.toLowerCase().includes(typed.toLowerCase()));
-  const isNew = typed !== '' && !eventNames.includes(typed);
+  const matches = eventNames.filter(name => name.toLowerCase().includes(typed.toLowerCase()));
+  const isNew = typed !== '' && !matches.includes(typed);
+  // The name as typed first, new or not, so Enter takes it and not a longer one that contains it
+  const suggestions = matches.includes(typed) ? [typed, ...matches.filter(name => name !== typed)] : matches;
 
   const choose = (name: string) => {
     onChange(name);
@@ -78,7 +80,6 @@ export function EventNameInput({id, value, onChange, placeholder}: EventNameInpu
           <CommandList className="max-h-60">
             <CommandEmpty>No events tracked yet. Type a name to use it.</CommandEmpty>
             <CommandGroup>
-              {/* First, so Enter takes the name as typed and not a longer one that contains it */}
               {isNew && (
                 <CommandItem value={`new:${typed}`} onSelect={() => choose(typed)}>
                   <span className="truncate">Use &ldquo;{typed}&rdquo;</span>

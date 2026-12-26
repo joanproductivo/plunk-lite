@@ -158,7 +158,7 @@ describe('CampaignDetailsPage opt-out topic', () => {
     );
   });
 
-  it('sends an empty description, which removes the saved one', async () => {
+  it('sends the description also when it is empty', async () => {
     await open('k1');
     await save();
 

@@ -64,7 +64,7 @@ function conditionValueToSave(value: ValueInput, field: string, type: string | u
   const {text} = value;
   if (sameField && value.saved !== undefined) return value.saved;
   // Plunk Lite: a date is a day, as in segments
-  if (type === 'date') return text.split('T')[0]!;
+  if (type === 'date') return /^\d{4}-\d{2}-\d{2}T/.test(text) ? text.slice(0, 10) : text;
   if (type === undefined || type === 'boolean' || field.startsWith('event.')) return parseCustomValue(text);
   return type === 'number' && text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : text;
 }
@@ -205,6 +205,11 @@ export function ConditionStepDialog({step, workflowId, open, onOpenChange, onSuc
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (loadingFields) {
+      toast.error('The fields are still loading. Try again in a moment.');
+      return;
+    }
 
     if (conditionMode === 'multi') {
       if (namedBranches.length === 0) {

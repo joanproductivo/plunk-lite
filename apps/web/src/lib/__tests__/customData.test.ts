@@ -34,6 +34,10 @@ describe('customDataChanges', () => {
     expect(customDataChanges({plan: 'free'}, null)).toEqual({plan: null});
   });
 
+  it('leaves out a new field without a value, which could be one the API has just added', () => {
+    expect(customDataChanges({plan: 'free'}, {plan: 'free', score: ''})).toEqual({});
+  });
+
   it('tells a changed type apart, and reads names of Object.prototype as plain names', () => {
     expect(customDataChanges({code: '7'}, {code: 7})).toEqual({code: 7});
     expect(customDataChanges(null, {constructor: 'x'})).toEqual({constructor: 'x'});

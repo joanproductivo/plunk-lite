@@ -149,6 +149,30 @@ describe('ContactDetailPage', () => {
     expect(vi.mocked(toast.error).mock.calls[0]![0]).toContain('email');
   });
 
+  it('does not send a value under no name, or two under one', async () => {
+    await open();
+    await type(names()[2]!, '');
+    await save();
+    await type(names()[2]!, 'code');
+    await save();
+
+    expect(network.fetch).not.toHaveBeenCalled();
+  });
+
+  it('lets nothing be typed while it is saving', async () => {
+    await open();
+    let finish = () => {};
+    vi.mocked(network.fetch).mockImplementationOnce(
+      () => new Promise(resolve => (finish = () => resolve(structuredClone(server.one) as never))),
+    );
+    await type(email(), 'ana@example.org');
+    await save();
+    expect(email().closest('form')!.hasAttribute('inert')).toBe(true);
+
+    await act(async () => finish());
+    await vi.waitFor(() => expect(email().closest('form')!.hasAttribute('inert')).toBe(false));
+  });
+
   it('sends nothing when nothing was touched', async () => {
     await open();
     await save();

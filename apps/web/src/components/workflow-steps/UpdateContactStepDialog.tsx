@@ -20,8 +20,7 @@ const SUBSCRIPTION_OPTIONS: Array<{value: SubscriptionAction; label: string; des
 
 export function UpdateContactStepDialog({step, workflowId, open, onOpenChange, onSuccess}: EditStepDialogProps) {
   const config = getStepConfig(step);
-  const initialUpdates =
-    config.updates && typeof config.updates === 'object' ? (config.updates as CustomData) : null;
+  const initialUpdates = config.updates && typeof config.updates === 'object' ? (config.updates as CustomData) : null;
   const initialSubscriptionAction: SubscriptionAction =
     config.subscriptionAction === 'subscribe' || config.subscriptionAction === 'unsubscribe'
       ? config.subscriptionAction

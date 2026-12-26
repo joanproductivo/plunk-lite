@@ -20,6 +20,12 @@ interface KeyValueEditorProps {
 
 const asText = (value: Json) => (typeof value === 'string' ? value : JSON.stringify(value));
 
+/** What stops the form from being sent: a value under no name, or two under one, would be lost */
+function nameProblem(pair: Pair, pairs: Pair[]): string {
+  if (pair.key.trim() === '') return pair.text === '' ? '' : 'Give the field a name, or remove it.';
+  return pairs.some(other => other.id < pair.id && other.key === pair.key) ? 'Another field has this name.' : '';
+}
+
 /** Custom data fields, one row per field. A row without a name is left out of what it reports. */
 export function KeyValueEditor({initialData, onChange}: KeyValueEditorProps) {
   const [pairs, setPairs] = useState<Pair[]>(() =>
@@ -61,6 +67,7 @@ export function KeyValueEditor({initialData, onChange}: KeyValueEditorProps) {
             <div key={pair.id} className="flex gap-2 items-start">
               <div className="flex-1">
                 <Input
+                  ref={input => input?.setCustomValidity(nameProblem(pair, pairs))}
                   type="text"
                   aria-label="Field name"
                   placeholder="e.g., plan"

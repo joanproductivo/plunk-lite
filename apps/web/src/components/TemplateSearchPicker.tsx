@@ -50,6 +50,8 @@ export function TemplateSearchPicker({id, value, initialName, onChange}: Templat
   const templates = data?.data ?? [];
   // Command loses its highlight when a search replaces the options, and Enter would then do nothing
   const current = templates.some(template => template.id === highlighted) ? highlighted : (templates[0]?.id ?? '');
+  // Until the search answers, the list is the previous one
+  const isStale = query.trim() !== search || isLoading;
   const selectedName = picked?.id === value ? picked.name : initialName;
 
   return (
@@ -80,10 +82,19 @@ export function TemplateSearchPicker({id, value, initialName, onChange}: Templat
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
-        <Command label="Templates" shouldFilter={false} value={current} onValueChange={setHighlighted}>
+        <Command
+          label="Templates"
+          shouldFilter={false}
+          value={current}
+          onValueChange={setHighlighted}
+          onKeyDown={e => {
+            // Enter would pick a template of the previous list
+            if (e.key === 'Enter' && isStale) e.preventDefault();
+          }}
+        >
           <CommandInput value={query} onValueChange={setQuery} placeholder="Search templates…" className="h-10" />
           <CommandList className="max-h-60">
-            <CommandEmpty>{isLoading ? 'Searching…' : 'No templates found'}</CommandEmpty>
+            <CommandEmpty>{isStale ? 'Searching…' : 'No templates found'}</CommandEmpty>
             <CommandGroup>
               {templates.map(template => (
                 <CommandItem

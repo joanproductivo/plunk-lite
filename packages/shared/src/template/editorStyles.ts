@@ -27,7 +27,7 @@ function isKept(tag: string, property: string, value: string): boolean {
     case 'h1':
     case 'h2':
     case 'h3':
-      return property === 'text-align';
+      return property === 'text-align' && /^(?:left|center|right|justify)$/i.test(value);
     case 'a':
       // The link around an image, which has no class
       return property === 'text-decoration' && value.toLowerCase() === 'none';
@@ -42,7 +42,7 @@ const attribute = (attributes: string, name: string): string => {
 };
 
 function hasStyleTheEditorDrops(html: string): boolean {
-  for (const [, name = '', attributes = ''] of html.matchAll(/<([a-z][a-z0-9]*)\b([^>]*)/gi)) {
+  for (const [, name = '', attributes = ''] of html.matchAll(/<([a-z][a-z0-9]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)/gi)) {
     const style = attribute(attributes, 'style');
     if (!style) continue;
 

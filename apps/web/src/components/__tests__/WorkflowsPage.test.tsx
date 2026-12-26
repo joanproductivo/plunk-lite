@@ -3,8 +3,8 @@ import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import {act} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
-import {SWRConfig} from 'swr';
 import {toast} from 'sonner';
+import {SWRConfig} from 'swr';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {network} from '../../lib/network';
