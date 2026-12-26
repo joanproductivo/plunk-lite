@@ -179,7 +179,7 @@ export function ContactPicker({
                         type="button"
                         disabled={isExisting}
                         onClick={() => toggle(contact.email)}
-                        className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed text-left transition-colors"
+                        className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-hover disabled:opacity-40 disabled:cursor-not-allowed text-left transition-colors"
                       >
                         <ContactStatusIcon contact={contact} />
                         <span className="flex-1 truncate text-neutral-900">{contact.email}</span>

@@ -109,7 +109,7 @@ export function LinkPopover({editor, canUpload}: {editor: Editor; canUpload: boo
         <Link className="h-4 w-4" />
       </Button>
       {showLinkInput && (
-        <div className="absolute top-10 left-0 bg-white border border-neutral-200 rounded-lg shadow-md p-2 z-50 min-w-max">
+        <div className="elevated absolute top-10 left-0 bg-white border border-neutral-200 rounded-lg shadow-md p-2 z-50 min-w-max">
           <div className="flex gap-2 mb-2">
             <input
               type="url"

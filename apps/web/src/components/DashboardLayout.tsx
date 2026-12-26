@@ -33,8 +33,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  setThemePreference,
+  THEME_OPTIONS,
+  useThemePreference,
 } from '@plunk/ui';
 
 interface DashboardLayoutProps {
@@ -80,6 +85,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
   const handleLogout = useLogout();
   const {data: config} = useConfig();
   const {activeProject, availableProjects, setActiveProject} = useActiveProject();
+  const theme = useThemePreference();
   const [showMobileMenu, setShowMobileMenu] = useState(false);
 
   // Sort projects alphabetically by name
@@ -93,7 +99,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
       {/* Logo */}
       <div className="h-16 flex items-center justify-between px-6 border-b border-neutral-200">
         <div className="flex items-center gap-2">
-          <Image src="/assets/logo.png" alt="Plunk" width={28} height={28} className="rounded" />
+          <Image src="/assets/logo.png" alt="Plunk" width={28} height={28} className="rounded dark:invert" />
           <h1 className="text-xl font-bold text-neutral-900">Plunk</h1>
         </div>
         <button
@@ -108,7 +114,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
       {/* Project Switcher */}
       <div className="p-4 border-b border-neutral-200">
         <DropdownMenu>
-          <DropdownMenuTrigger className="group w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg hover:bg-neutral-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+          <DropdownMenuTrigger className="group w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg hover:bg-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
             <div className="flex items-center gap-2 flex-1 min-w-0">
               <div className="h-8 w-8 rounded-lg bg-neutral-100 text-neutral-700 flex items-center justify-center text-xs font-medium flex-shrink-0">
                 {activeProject?.name.charAt(0).toUpperCase() || 'P'}
@@ -169,7 +175,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
                     className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
                       isActive
                         ? 'bg-neutral-100 text-neutral-900'
-                        : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
+                        : 'text-neutral-600 hover:bg-hover hover:text-neutral-900'
                     }`}
                   >
                     <Icon className="h-5 w-5" />
@@ -188,7 +194,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
           href={WIKI_URI}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors text-neutral-600 hover:bg-hover hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <BookOpen className="h-5 w-5" />
           Documentation
@@ -199,7 +205,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
             href="https://github.com/sponsors/driaug"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className="flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors text-neutral-600 hover:bg-hover hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <Heart className="h-5 w-5" />
             Sponsor
@@ -212,7 +218,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
           className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
             router.pathname.startsWith('/settings')
               ? 'bg-neutral-100 text-neutral-900'
-              : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
+              : 'text-neutral-600 hover:bg-hover hover:text-neutral-900'
           }`}
         >
           <Settings className="h-5 w-5" />
@@ -220,9 +226,9 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
         </Link>
 
         <DropdownMenu>
-          <DropdownMenuTrigger className="group w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+          <DropdownMenuTrigger className="group w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg text-neutral-600 hover:bg-hover hover:text-neutral-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
             <div
-              className="h-5 w-5 rounded-full text-white flex items-center justify-center text-[10px] font-semibold flex-shrink-0"
+              className="always-light h-5 w-5 rounded-full text-white flex items-center justify-center text-[10px] font-semibold flex-shrink-0"
               style={{background: avatarGradient(user?.email ?? '')}}
             >
               {user?.email?.charAt(0).toUpperCase() ?? '?'}
@@ -241,6 +247,25 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
                 <span>Account settings</span>
               </Link>
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="px-3 py-1.5 text-xs font-medium text-neutral-500">Theme</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={theme} aria-label="Theme">
+              {THEME_OPTIONS.map(({value, label, icon: Icon}) => (
+                <DropdownMenuRadioItem
+                  key={value}
+                  value={value}
+                  onSelect={event => {
+                    // The menu stays open, so the change is seen where it was asked for
+                    event.preventDefault();
+                    setThemePreference(value);
+                  }}
+                  className="gap-2 cursor-pointer text-neutral-700"
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{label}</span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onSelect={() => void handleLogout()}
@@ -271,7 +296,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
 
       {/* Mobile Sidebar */}
       <div
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white transform transition-transform duration-300 ease-in-out lg:hidden ${
+        className={`elevated fixed inset-y-0 left-0 z-50 w-64 bg-white transform transition-transform duration-300 ease-in-out lg:hidden ${
           showMobileMenu ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -290,7 +315,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
             <Menu className="h-6 w-6 text-neutral-900" />
           </button>
           <div className="flex items-center gap-2 ml-4">
-            <Image src="/assets/logo.png" alt="Plunk" width={24} height={24} className="rounded" />
+            <Image src="/assets/logo.png" alt="Plunk" width={24} height={24} className="rounded dark:invert" />
             <h1 className="text-lg font-bold text-neutral-900">Plunk</h1>
           </div>
         </div>

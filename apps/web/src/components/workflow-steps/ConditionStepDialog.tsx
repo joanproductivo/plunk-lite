@@ -332,7 +332,7 @@ function ConditionModeToggle({
               ? 'border-neutral-900 bg-neutral-900 text-white'
               : mode === 'multi' && blocksMultiToBinary
                 ? 'border-neutral-200 text-neutral-400 bg-neutral-50 cursor-not-allowed opacity-50'
-                : 'border-neutral-200 text-neutral-700 hover:border-neutral-400 hover:bg-neutral-50'
+                : 'border-neutral-200 text-neutral-700 hover:border-neutral-400 hover:bg-hover'
           }`}
         >
           Simple (If/Else)
@@ -346,7 +346,7 @@ function ConditionModeToggle({
               ? 'border-neutral-900 bg-neutral-900 text-white'
               : mode === 'binary' && blocksBinaryToMulti
                 ? 'border-neutral-200 text-neutral-400 bg-neutral-50 cursor-not-allowed opacity-50'
-                : 'border-neutral-200 text-neutral-700 hover:border-neutral-400 hover:bg-neutral-50'
+                : 'border-neutral-200 text-neutral-700 hover:border-neutral-400 hover:bg-hover'
           }`}
         >
           Multi-branch (Switch)

@@ -7,7 +7,7 @@ import {Toaster} from 'sonner';
 import {SWRConfig} from 'swr';
 import {DefaultSeo} from 'next-seo';
 import {NuqsAdapter} from 'nuqs/adapters/next/pages';
-import {Loader} from '@plunk/ui';
+import {Loader, watchTheme} from '@plunk/ui';
 import {ActiveProjectProvider} from '../lib/contexts/ActiveProjectProvider';
 import {CommandPalette} from '../components/CommandPalette';
 import {useProjects} from '../lib/hooks/useProject';
@@ -117,6 +117,8 @@ function ProjectGuard({children}: {children: React.ReactNode}) {
  * @param props Default nextjs props
  */
 export default function WithProviders(props: AppProps) {
+  useEffect(watchTheme, []);
+
   return (
     <>
       <style jsx global>{`

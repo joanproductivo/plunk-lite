@@ -45,7 +45,7 @@ export function FileGallery({onPick}: {onPick: (file: UploadedObject) => void}) 
             <button
               type="button"
               onClick={() => onPick(file)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-neutral-50"
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-hover"
             >
               <FileText className="h-4 w-4 shrink-0 text-neutral-500" />
               <span className="min-w-0 flex-1 truncate text-neutral-800">{fileLabel(file)}</span>

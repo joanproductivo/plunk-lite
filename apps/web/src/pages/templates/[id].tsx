@@ -209,7 +209,7 @@ function TemplateEditor() {
                           onClick={() => setEditedTemplate({...editedTemplate, type: value})}
                           className={`flex items-center justify-between w-full min-h-[44px] px-4 py-3 rounded-lg border-2 text-left transition-colors ${
                             editedTemplate.type === value
-                              ? 'border-neutral-900 bg-neutral-50'
+                              ? 'border-neutral-900 bg-hover'
                               : 'border-neutral-200 hover:border-neutral-300'
                           }`}
                         >

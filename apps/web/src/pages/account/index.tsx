@@ -93,7 +93,7 @@ function IdentityHeader({user}: {user: AccountUser}) {
   return (
     <div className="flex items-center gap-4">
       <div
-        className="h-11 w-11 shrink-0 rounded-full text-white flex items-center justify-center text-base font-semibold"
+        className="always-light h-11 w-11 shrink-0 rounded-full text-white flex items-center justify-center text-base font-semibold"
         style={{background: avatarGradient(user.email)}}
         aria-hidden="true"
       >

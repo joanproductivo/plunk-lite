@@ -1133,7 +1133,7 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
       <div
         className={
           isExpanded
-            ? 'fixed inset-[5%] z-50 bg-neutral-50 rounded-xl border border-neutral-200 shadow-2xl'
+            ? 'elevated fixed inset-[5%] z-50 bg-neutral-50 rounded-xl border border-neutral-200 shadow-2xl'
             : 'w-full h-[800px] bg-neutral-50 rounded-lg border border-neutral-200 shadow-inner relative'
         }
       >
@@ -1195,7 +1195,7 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
           <Panel position="top-right">
             <button
               onClick={() => setIsExpanded(e => !e)}
-              className="bg-white border border-neutral-200 rounded-lg shadow-md p-2 hover:bg-neutral-50 transition-colors"
+              className="bg-white border border-neutral-200 rounded-lg shadow-md p-2 hover:bg-hover transition-colors"
               title={isExpanded ? 'Exit fullscreen' : 'Expand to fullscreen'}
             >
               {isExpanded ? (
@@ -1241,7 +1241,7 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
                   <button
                     key={option.value}
                     onClick={() => handleCreateStep(option.value)}
-                    className="flex flex-col items-center gap-2 p-4 rounded-lg border border-neutral-200 hover:border-neutral-400 hover:bg-neutral-50 transition-all group"
+                    className="flex flex-col items-center gap-2 p-4 rounded-lg border border-neutral-200 hover:border-neutral-400 hover:bg-hover transition-all group"
                   >
                     <div
                       className="w-12 h-12 rounded-lg flex items-center justify-center transition-transform group-hover:scale-110"
@@ -1274,7 +1274,7 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
                         <button
                           key={candidate.id}
                           onClick={() => handleConnectToExisting(candidate.id)}
-                          className="w-full flex items-center gap-2.5 p-2.5 rounded-lg border border-neutral-200 hover:border-neutral-400 hover:bg-neutral-50 transition-all text-left"
+                          className="w-full flex items-center gap-2.5 p-2.5 rounded-lg border border-neutral-200 hover:border-neutral-400 hover:bg-hover transition-all text-left"
                         >
                           <Icon className="h-4 w-4 shrink-0" style={{color}} />
                           <span className="text-sm text-neutral-900 truncate flex-1">{candidate.name}</span>
@@ -1419,7 +1419,7 @@ interface DeleteModeOptionProps {
 }
 
 function DeleteModeOption({selected, onSelect, title, description, destructive = false}: DeleteModeOptionProps) {
-  const selectedStyles = destructive ? 'border-red-300 bg-red-50/60' : 'border-neutral-900 bg-neutral-50';
+  const selectedStyles = destructive ? 'border-red-300 bg-red-50/60' : 'border-neutral-900 bg-hover';
   const dotStyles = destructive ? 'border-red-600 bg-red-600' : 'border-neutral-900 bg-neutral-900';
 
   return (

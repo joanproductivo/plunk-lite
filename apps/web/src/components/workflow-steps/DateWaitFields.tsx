@@ -132,7 +132,7 @@ export function DateWaitFields({value, onChange}: {value: DateWaitConfig; onChan
             <label
               key={option.value}
               htmlFor={`dateWaitIfLate-${option.value}`}
-              className="flex items-start gap-3 rounded-md border border-neutral-200 p-3 cursor-pointer hover:bg-neutral-50"
+              className="flex items-start gap-3 rounded-md border border-neutral-200 p-3 cursor-pointer hover:bg-hover"
             >
               <RadioGroupItem id={`dateWaitIfLate-${option.value}`} value={option.value} className="mt-0.5" />
               <div className="space-y-0.5">
