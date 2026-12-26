@@ -99,6 +99,28 @@ describe('SegmentDetailPage', () => {
     expect(vi.mocked(network.fetch).mock.calls[0]![2]).toEqual({name: 'Club 2027'});
   });
 
+  it('lets nothing be typed while it is saving, and then has nothing left to save', async () => {
+    let finish = () => {};
+    vi.mocked(network.fetch).mockImplementationOnce(
+      (_method, _path, body) =>
+        new Promise(resolve => {
+          finish = () => {
+            segment = {...segment, ...(body as object)};
+            resolve(structuredClone(segment) as never);
+          };
+        }),
+    );
+    const form = input('name').closest('form')!;
+    await type('name', 'Club 2027');
+    await save();
+    expect(form.hasAttribute('inert')).toBe(true);
+
+    await act(async () => finish());
+    await vi.waitFor(() => expect(form.hasAttribute('inert')).toBe(false));
+    await save();
+    expect(network.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a paused member with the clock, not as a lost one', () => {
     expect(container.querySelector('.lucide-clock')).not.toBeNull();
     expect(container.querySelector('.lucide-mail-x')).toBeNull();

@@ -206,8 +206,14 @@ export function ConditionStepDialog({step, workflowId, open, onOpenChange, onSuc
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (loadingFields) {
-      toast.error('The fields are still loading. Try again in a moment.');
+    // Without the types of the fields a typed value could be saved as another type, and never match
+    const values = conditionMode === 'multi' ? namedBranches.map(b => b.value) : [conditionValue];
+    if (!fieldsData && values.some(value => value.saved === undefined && value.text !== '')) {
+      toast.error(
+        loadingFields
+          ? 'The fields are still loading. Try again in a moment.'
+          : 'Couldn’t load the fields, so the value can’t be saved. Reload the page and try again.',
+      );
       return;
     }
 

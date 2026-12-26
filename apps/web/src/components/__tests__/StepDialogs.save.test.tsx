@@ -134,17 +134,32 @@ describe('renaming a step', () => {
     expect(await save()).toEqual({name: 'Step', config: {amount: 24, unit: 'hours'}});
   });
 
-  it('does not save a condition before the types of its fields are known', async () => {
+  describe('without the types of the fields', () => {
     const fields = RESPONSES['/workflows/fields'];
-    RESPONSES['/workflows/fields'] = new Promise(() => {});
-    try {
-      await open('CONDITION', {field: 'contact.data.city', operator: 'equals', value: 'a'}, {}, false);
-      await act(async () => form().requestSubmit());
-    } finally {
+    const condition = {field: 'contact.data.city', operator: 'equals', value: 'a'};
+    afterEach(() => {
       RESPONSES['/workflows/fields'] = fields;
-    }
+    });
 
-    expect(network.fetch).not.toHaveBeenCalled();
+    it.each([
+      ['are still loading', () => new Promise(() => {})],
+      ['could not be loaded', () => Promise.reject(new Error('Down'))],
+    ])('does not save a typed value when they %s', async (_, response) => {
+      RESPONSES['/workflows/fields'] = response();
+      await open('CONDITION', condition, {}, false);
+      await typeValue('2000');
+      await act(async () => form().requestSubmit());
+
+      expect(network.fetch).not.toHaveBeenCalled();
+    });
+
+    it('still renames the step', async () => {
+      RESPONSES['/workflows/fields'] = Promise.reject(new Error('Down'));
+      await open('CONDITION', condition, {}, false);
+      await rename();
+
+      expect(await save()).toEqual({name: 'Renamed'});
+    });
   });
 
   it.each([
