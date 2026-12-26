@@ -2,6 +2,7 @@
  * Reading an uploaded contacts CSV: parsing it, and splitting each row into what the import writes.
  */
 
+import {toSafeNumber} from '@plunk/shared';
 import type {SuppressionReason} from '@plunk/types';
 import {parse} from 'csv-parse/sync';
 
@@ -272,11 +273,6 @@ export function importCustomData(
 const BOOLEAN_TRUE = new Set(['true', 'yes']);
 const BOOLEAN_FALSE = new Set(['false', 'no']);
 
-// Strict integer-or-decimal number detection pattern.
-// Valid: 0, 42, -42, 3.14
-// Rejected: 007, +42, 1.2.3, 1e5
-const NUMERIC_RE = /^-?(0|[1-9]\d*)(\.\d+)?$/;
-
 /**
  * Coerces a raw string into its most natural primitive type: `boolean`,
  * `number`, or `string`. Values that match neither are
@@ -290,6 +286,5 @@ export function coerceCustomValue(value: string): string | boolean | number {
   const lower = trimmed.toLowerCase();
   if (BOOLEAN_TRUE.has(lower)) return true;
   if (BOOLEAN_FALSE.has(lower)) return false;
-  if (NUMERIC_RE.test(trimmed)) return Number(trimmed);
-  return value;
+  return toSafeNumber(trimmed) ?? value;
 }

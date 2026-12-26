@@ -6,6 +6,7 @@ import {requireAuth, requireEmailVerified} from '../middleware/auth.js';
 import {contactWriteRateLimit} from '../middleware/rateLimit.js';
 import {SegmentService} from '../services/SegmentService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
+import {parseIntParam} from '../utils/intParam.js';
 
 /** The first validation problem of a members payload, with where it is (e.g. "emails.3: …") */
 function membersPayloadError(error: ZodError): string {
@@ -61,8 +62,8 @@ export class Segments {
   public async getContacts(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     const segmentId = req.params.id;
-    const page = parseInt(req.query.page as string) || 1;
-    const pageSize = Math.min(parseInt(req.query.pageSize as string) || 20, 100);
+    const page = parseIntParam(req.query.page, {default: 1});
+    const pageSize = parseIntParam(req.query.pageSize, {default: 20, max: 100});
 
     if (!segmentId) {
       return res.status(400).json({error: 'Segment ID is required'});
