@@ -1,4 +1,4 @@
-import type {ZodError} from 'zod';
+import type {z, ZodError} from 'zod';
 
 /**
  * Machine-readable error codes for programmatic error handling
@@ -58,7 +58,7 @@ export interface FieldError {
   field: string; // Dot-notation path (e.g., "email", "data.firstName")
   message: string; // Human-readable error message
   code: string; // Validation error code (e.g., "invalid_email", "too_short")
-  received?: unknown; // The invalid value that was provided
+  received?: unknown; // The invalid value that was provided, where a hand-written check adds it
 }
 
 /** Plunk Lite: most field errors a validation failure lists, in its response and in the log */
@@ -70,16 +70,23 @@ const shortened = (text: string) =>
   text.length > REPORTED_FIELD_TEXT_MAX ? `${text.slice(0, REPORTED_FIELD_TEXT_MAX)}…` : text;
 
 /**
+ * Whether a request failed validation. Not `instanceof ZodError`: the schemas live in @plunk/shared,
+ * and an install can give it a copy of zod of its own, whose errors would answer 500 instead of 422.
+ */
+export function isZodError(error: unknown): error is ZodError {
+  return error instanceof Error && error.name === 'ZodError' && Array.isArray((error as ZodError).issues);
+}
+
+/**
  * Plunk Lite: the first field errors of a zod failure, each field and message cut short. A body of a
  * few MB can fail in a million places, or in a key of 100 KB, and listing it all took hundreds of
  * MB to answer and to log; the count says how many there were.
  */
-export function fieldErrorsOf(error: ZodError): FieldError[] {
-  return error.errors.slice(0, REPORTED_FIELD_ERRORS_MAX).map(err => ({
+export function fieldErrorsOf(issues: z.core.$ZodIssue[]): FieldError[] {
+  return issues.slice(0, REPORTED_FIELD_ERRORS_MAX).map(err => ({
     field: shortened(err.path.join('.')),
     message: shortened(err.message),
     code: err.code,
-    received: err.code !== 'invalid_type' ? undefined : 'received' in err ? err.received : undefined,
   }));
 }
 

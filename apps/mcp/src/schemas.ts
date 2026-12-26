@@ -2,9 +2,8 @@
  * Shared input schemas.
  *
  * These are written against the public HTTP API rather than imported from
- * `@plunk/shared`: that package is private and unpublished, and it is on zod 3
- * while the MCP SDK needs a zod 4 schema it can emit JSON Schema from. The API
- * is the contract here, and the contract test guards the duplication.
+ * `@plunk/shared`: that package is private and unpublished. The API is the
+ * contract here, and the contract test guards the duplication.
  */
 
 import * as z from 'zod';

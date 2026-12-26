@@ -8,7 +8,7 @@ const URL = 'https://example.com/hook';
 const headers = (count: number, value: (i: number) => unknown) =>
   Object.fromEntries(Array.from({length: count}, (_, i) => [`h${i}`, value(i)]));
 
-const issues = (result: z.SafeParseReturnType<unknown, unknown>) => (result.success ? [] : result.error.issues);
+const issues = (result: z.ZodSafeParseResult<unknown>) => (result.success ? [] : result.error.issues);
 
 /**
  * Plunk Lite: a webhook step stores a URL of at most 2,048 characters. zod takes one of megabytes, and
@@ -20,7 +20,7 @@ describe('the URL of a webhook step', () => {
   it('takes 2,048 characters, and not one more', () => {
     expect(parse(URL.padEnd(2048, 'a')).success).toBe(true);
     expect(issues(parse(URL.padEnd(2049, 'a')))).toEqual([
-      expect.objectContaining({path: ['url'], message: 'String must contain at most 2048 character(s)'}),
+      expect.objectContaining({path: ['url'], message: 'A webhook URL can have at most 2,048 characters'}),
     ]);
   });
 
@@ -54,9 +54,39 @@ describe('the URL of a webhook step', () => {
     }
   });
 
+  // An emoji is one character for zod and two for `.length`: a URL counted both ways could be short
+  // enough for its maximum and too long for the check of its host, and skip both
+  it('fails a variable in its host however many emojis follow it', () => {
+    for (const count of [10, 1000, 1010, 1100, 2020, 3000]) {
+      expect(parse(`https://{{event.host}}/${'😀'.repeat(count)}`).success).toBe(false);
+    }
+  });
+
+  it('counts an emoji as two characters', () => {
+    expect(parse(`${URL}/${'😀'.repeat((2048 - URL.length - 1) >> 1)}`).success).toBe(true);
+    expect(issues(parse(`${URL}/${'😀'.repeat(1024)}`))).toEqual([
+      expect.objectContaining({path: ['url'], message: 'A webhook URL can have at most 2,048 characters'}),
+    ]);
+  });
+
+  // zod's `.url()` would take out the tabs, the line breaks and the spaces at the ends
+  it('leaves the URL as it came', () => {
+    for (const url of [`${URL}/{% if\tevent.id %}{{event.id}}{% endif %}`, `${URL}/{% case\nevent.id %}`, ` ${URL} `]) {
+      expect(parse(url).data?.url).toBe(url);
+    }
+  });
+
+  it('counts the spaces and line breaks at its ends', () => {
+    for (const url of [URL + ' '.repeat(3000), `${' '}${URL}${'\n'.repeat(3000)}`]) {
+      expect(issues(parse(url))).toEqual([
+        expect.objectContaining({path: ['url'], message: 'A webhook URL can have at most 2,048 characters'}),
+      ]);
+    }
+  });
+
   it('fails as not a URL a variable spelled with spaces in its host, or one in its port', () => {
     for (const url of ['https://{{ event.host }}/in', 'https://club.example.com:{{data.port}}/in']) {
-      expect(issues(parse(url))).toEqual([expect.objectContaining({path: ['url'], message: 'Invalid url'})]);
+      expect(issues(parse(url))).toEqual([expect.objectContaining({path: ['url'], message: 'Invalid URL'})]);
     }
   });
 
@@ -68,7 +98,7 @@ describe('the URL of a webhook step', () => {
 });
 
 /**
- * Plunk Lite: a webhook step sends at most 50 headers. zod 3 checks every value of a record, with a
+ * Plunk Lite: a webhook step sends at most 50 headers. zod checks every value of a record, with a
  * problem for each one that fails: 20,000 that were not text made an error of 3.6 MB on each run.
  */
 describe('the headers of a webhook step', () => {
@@ -98,7 +128,7 @@ describe('the headers of a webhook step', () => {
 
   it('fails a value that is not text, and headers that are not an object', () => {
     expect(issues(parse({A: 1}))).toEqual([
-      expect.objectContaining({path: ['headers', 'A'], message: 'Expected string, received number'}),
+      expect.objectContaining({path: ['headers', 'A'], message: 'Invalid input: expected string, received number'}),
     ]);
     expect(parse(null).success).toBe(false);
     expect(parse(['a']).success).toBe(false);

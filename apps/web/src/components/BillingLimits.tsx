@@ -63,7 +63,9 @@ interface BillingLimitsProps {
   billingEnabled: boolean;
 }
 
-type LimitsFormValues = z.infer<typeof BillingLimitSchemas.update>;
+// The fields hold what was typed; the schema turns it into numbers on submit
+type LimitsFormInput = z.input<typeof BillingLimitSchemas.update>;
+type LimitsFormValues = z.output<typeof BillingLimitSchemas.update>;
 
 export function BillingLimits({projectId, tier, billingEnabled}: BillingLimitsProps) {
   const [isEditing, setIsEditing] = useState(false);
@@ -73,7 +75,7 @@ export function BillingLimits({projectId, tier, billingEnabled}: BillingLimitsPr
   // Fetch billing limits using SWR (fetch for both free and paid tiers when billing is enabled)
   const {limitsData, isLoading, mutate} = useBillingLimits(projectId, billingEnabled);
 
-  const form = useForm<LimitsFormValues>({
+  const form = useForm<LimitsFormInput, unknown, LimitsFormValues>({
     resolver: zodResolver(BillingLimitSchemas.update),
     defaultValues: {
       workflows: null,

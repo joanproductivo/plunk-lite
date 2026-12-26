@@ -72,7 +72,7 @@ export class WorkflowService {
     }
     const parsed = WorkflowStepConfigSchemas.webhook.pick({url: true, headers: true}).partial().safeParse(config);
     if (!parsed.success) {
-      throw new HttpException(400, invalidStepConfig(parsed.error), ErrorCode.VALIDATION_ERROR);
+      throw new HttpException(400, invalidStepConfig(parsed.error, config), ErrorCode.VALIDATION_ERROR);
     }
   }
 

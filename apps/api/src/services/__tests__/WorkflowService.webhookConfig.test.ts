@@ -17,17 +17,17 @@ const TOO_MANY = {
 const NOT_TEXT = {
   code: 400,
   errorCode: 'VALIDATION_ERROR',
-  message: 'Invalid step configuration: headers.A: Expected string, received number',
+  message: 'Invalid step configuration: headers.A: Invalid input: expected string, received number',
 };
 const URL_TOO_LONG = {
   code: 400,
   errorCode: 'VALIDATION_ERROR',
-  message: 'Invalid step configuration: url: String must contain at most 2048 character(s)',
+  message: 'Invalid step configuration: url: A webhook URL can have at most 2,048 characters',
 };
 const NOT_A_URL = {
   code: 400,
   errorCode: 'VALIDATION_ERROR',
-  message: 'Invalid step configuration: url: Invalid url',
+  message: 'Invalid step configuration: url: Invalid URL',
 };
 const VARIABLE_ORIGIN = {
   code: 400,

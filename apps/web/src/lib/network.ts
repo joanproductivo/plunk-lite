@@ -1,4 +1,4 @@
-import type {infer as ZodInfer, ZodSchema} from 'zod';
+import type {infer as ZodInfer, ZodType} from 'zod';
 
 import {API_URI} from './constants';
 
@@ -8,9 +8,9 @@ interface Json {
 
 type JsonArray = (string | number | boolean | Date | Json | JsonArray)[];
 
-interface TypedSchema extends ZodSchema {
-  _type: unknown;
-}
+// `any`, not `unknown`: only its output type is read, and a schema named on its own would not fit `unknown`
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type TypedSchema = ZodType<any, any>;
 
 interface ApiResponse {
   message?: string;

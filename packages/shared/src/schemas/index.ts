@@ -19,7 +19,9 @@ import type {ProjectFooters} from '../template/unsubscribeFooter.js';
 const literalSchema = z.union([z.string(), z.number(), z.boolean(), z.null(), z.date()]);
 type Literal = z.infer<typeof literalSchema>;
 export type Json = Literal | {[key: string]: Json} | Json[];
-const jsonSchema: z.ZodType<Json> = z.lazy(() => z.union([literalSchema, z.array(jsonSchema), z.record(jsonSchema)]));
+const jsonSchema: z.ZodType<Json> = z.lazy(() =>
+  z.union([literalSchema, z.array(jsonSchema), z.record(z.string(), jsonSchema)]),
+);
 
 /** Plunk Lite: largest `data` that /v1/track and /v1/send take, serialized as JSON */
 export const TRACK_DATA_MAX_BYTES = 32 * 1024;
@@ -35,6 +37,20 @@ const WEBHOOK_HEADERS_MAX = 50;
 const WEBHOOK_URL_MAX = 2048;
 
 /**
+ * Plunk Lite: whether the URL parser reads a text. Not zod's `.url()`, which also changes it: it
+ * takes out the tabs and line breaks, and one of them can be what separates the words of a
+ * `{% if %}` in the path.
+ */
+function isUrl(text: string): boolean {
+  try {
+    new URL(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Plunk Lite: whether a webhook URL's scheme, user, host and port are written out rather than filled
  * in. A variable there -- `{{event.host}}`, say -- would let the event's or the contact's data, which
  * the public key can set, choose where the step sends its headers, its signature and its payload.
@@ -47,12 +63,7 @@ function webhookOriginIsLiteral(url: string): boolean {
     const {protocol, username, password, host} = new URL(url.replace(/[{}]/g, letter));
     return `${protocol}//${username}:${password}@${host}`;
   };
-  if (url.length > WEBHOOK_URL_MAX) {
-    return true;
-  }
-  try {
-    new URL(url);
-  } catch {
+  if (url.length > WEBHOOK_URL_MAX || !isUrl(url)) {
     return true;
   }
   try {
@@ -112,47 +123,30 @@ export function boundedJson(maxBytes: number, maxDepth: number) {
         const [node, depth] = item;
         // Postgres cannot store \u0000 or half a surrogate pair: a 422 here rather than a 500 on writing it
         if (typeof node === 'string' && !storableText(node)) {
-          ctx.addIssue({code: z.ZodIssueCode.custom, message: 'data contains an invalid character'});
+          ctx.addIssue({code: 'custom', message: 'data contains an invalid character'});
           return;
         }
         if (node === null || typeof node !== 'object') continue;
         if (Object.keys(node).some(key => !storableText(key))) {
-          ctx.addIssue({code: z.ZodIssueCode.custom, message: 'data contains an invalid character'});
+          ctx.addIssue({code: 'custom', message: 'data contains an invalid character'});
           return;
         }
         if (depth >= maxDepth) {
-          ctx.addIssue({code: z.ZodIssueCode.custom, message: `data is nested deeper than ${maxDepth} levels`});
+          ctx.addIssue({code: 'custom', message: `data is nested deeper than ${maxDepth} levels`});
           return;
         }
         for (const child of Object.values(node)) stack.push([child, depth + 1]);
       }
       // TextEncoder rather than Buffer: the dashboard loads this package too
       if (new TextEncoder().encode(JSON.stringify(value)).length > maxBytes) {
-        ctx.addIssue({code: z.ZodIssueCode.custom, message: `data must be at most ${maxBytes / 1024} KB`});
+        ctx.addIssue({code: 'custom', message: `data must be at most ${maxBytes / 1024} KB`});
       }
     })
     .pipe(jsonSchema);
 }
 
-/**
- * Plunk Lite: a z.array that checks at most one item past its maximum. zod 3 checks every item even
- * past `.max()` and keeps an issue for each one that fails (GHSA-mrhx-c7xc-m3w5): a 2 MB list of
- * failing items would fill the api's heap. One item past the maximum is enough for `.max()` to
- * fail, and the rest is never looked at: a list up to that length behaves as z.array, errors
- * included, and a longer one fails as the same list cut short would.
- */
-export function boundedArray<T extends z.ZodTypeAny>(
-  item: T,
-  max: number,
-  {min = 0, maxMessage}: {min?: number; maxMessage?: string} = {},
-) {
-  return z.preprocess(
-    value => (Array.isArray(value) && value.length > max + 1 ? value.slice(0, max + 1) : value),
-    z.array(item).min(min).max(max, maxMessage),
-  );
-}
-
-const uuid = z.string().uuid();
+// Any 8-4-4-4-12 hex id, as this API always took; zod's own uuid() also checks the version and variant bits
+const uuid = z.guid({error: issue => (issue.code === 'invalid_format' ? 'Invalid UUID' : undefined)});
 // Plunk Lite: no longer than SMTP can carry. Also checked when sending (DomainService, SEND_EMAIL steps)
 const email = z.string().email().max(EMAIL_ADDRESS_MAX);
 
@@ -186,14 +180,18 @@ export const UtilitySchemas = {
   }),
 } as const;
 
+// Counted in UTF-16 units, as passwords always were: `.min()` counts an emoji as one character, and
+// would lock out whoever signed up with three of them
+const password = z.string().refine(text => text.length >= 6, 'Password must be at least 6 characters');
+
 export const AuthenticationSchemas = {
   login: z.object({
     email,
-    password: z.string().min(6),
+    password,
   }),
   signup: z.object({
     email,
-    password: z.string().min(6),
+    password,
   }),
   verifyEmail: z.object({
     token: z.string().length(64, 'Invalid verification token'),
@@ -203,14 +201,14 @@ export const AuthenticationSchemas = {
   }),
   resetPassword: z.object({
     token: z.string().length(64, 'Invalid reset token'),
-    newPassword: z.string().min(6, 'Password must be at least 6 characters'),
+    newPassword: password,
   }),
 } as const;
 
 export const UserSchemas = {
   changePassword: z.object({
     currentPassword: z.string().min(1, 'Enter your current password'),
-    newPassword: z.string().min(6, 'Password must be at least 6 characters'),
+    newPassword: password,
   }),
 } as const;
 
@@ -220,8 +218,8 @@ const invisibleCharRegex =
 
 const projectName = z
   .string()
-  .min(1)
-  .max(100)
+  .min(1, 'Enter a name')
+  .max(100, 'Use at most 100 characters')
   .refine(val => !invisibleCharRegex.test(val), {
     message: 'Name contains invisible or formatting characters',
   })
@@ -238,7 +236,7 @@ export const ProjectSchemas = {
     tracking: z.nativeEnum(TrackingMode).optional(),
     language: z
       .string()
-      .regex(/^[a-z]{2}(-[A-Z]{2})?$/)
+      .regex(/^[a-z]{2}(-[A-Z]{2})?$/, 'Choose a language')
       .optional(),
   }),
 } as const;
@@ -246,7 +244,7 @@ export const ProjectSchemas = {
 const bulkAction = z.discriminatedUnion('mode', [
   z.object({
     mode: z.literal('ids'),
-    contactIds: boundedArray(uuid, 1000, {min: 1}),
+    contactIds: z.array(uuid).min(1).max(1000),
   }),
   z.object({
     mode: z.literal('query'),
@@ -258,7 +256,7 @@ const bulkAction = z.discriminatedUnion('mode', [
         segmentId: uuid.optional(),
       })
       .default({}),
-    excludeIds: boundedArray(uuid, 10000).optional(),
+    excludeIds: z.array(uuid).max(10000).optional(),
   }),
 ]);
 
@@ -279,7 +277,7 @@ export const ContactSchemas = {
   /** Body of the bulk add-to / remove-from segment routes: a selector plus the static segment. */
   bulkSegmentAction: bulkAction.and(z.object({targetSegmentId: uuid})),
   lookup: z.object({
-    emails: boundedArray(z.string().email(), 500, {min: 1}),
+    emails: z.array(z.string().email()).min(1).max(500),
   }),
   /**
    * Body of the recipient-facing snooze endpoint. A closed enum rather than a date: the
@@ -352,13 +350,13 @@ export const SegmentSchemas = {
   }),
   // Same shape as `TemplateSchemas.bulkUpdate`; SegmentService.bulkUpdate deletes all or none.
   bulkUpdate: z.object({
-    ids: boundedArray(uuid, SEGMENTS_BULK_MAX, {min: 1}),
+    ids: z.array(uuid).min(1).max(SEGMENTS_BULK_MAX),
     delete: z.boolean().optional(),
   }),
   members: z.object({
     // No format check: contacts are matched by their stored email, and imports accept addresses
     // a strict validator would reject
-    emails: boundedArray(z.string().trim().min(1).max(320), SEGMENT_MEMBERS_MAX, {min: 1}),
+    emails: z.array(z.string().trim().min(1).max(320)).min(1).max(SEGMENT_MEMBERS_MAX),
     // Plunk Lite: contacts created here are never subscribed -- adding to a segment is not a sign-up
     createMissing: z.boolean().optional(),
   }),
@@ -398,7 +396,7 @@ export const TemplateSchemas = {
   // request shape callers already depend on. Keep this as the single source of
   // truth for what bulk operations the endpoint accepts.
   bulkUpdate: z.object({
-    ids: boundedArray(uuid, 1000, {min: 1}),
+    ids: z.array(uuid).min(1).max(1000),
     delete: z.boolean().optional(),
   }),
 };
@@ -473,7 +471,7 @@ export const WorkflowSchemas = {
   // future bulk operations (e.g. enable/disable) can stack onto the same
   // endpoint without changing the request shape callers already depend on.
   bulkUpdate: z.object({
-    ids: boundedArray(uuid, 1000, {min: 1}),
+    ids: z.array(uuid).min(1).max(1000),
     delete: z.boolean().optional(),
   }),
 };
@@ -533,7 +531,7 @@ export const WorkflowStepConfigSchemas = {
       .strict()
       .superRefine((data, ctx) => {
         const problem = dateWaitProblem(data);
-        if (problem) ctx.addIssue({code: z.ZodIssueCode.custom, message: problem});
+        if (problem) ctx.addIssue({code: 'custom', message: problem});
       }),
   ]),
   waitForEvent: z.object({
@@ -565,56 +563,59 @@ export const WorkflowStepConfigSchemas = {
     z.object({
       mode: z.literal('multi'),
       field: z.string().min(1),
-      branches: boundedArray(
-        z.object({
-          id: z.string().min(1),
-          name: z.string().min(1),
-          operator: z.enum([
-            'equals',
-            'notEquals',
-            'contains',
-            'notContains',
-            'greaterThan',
-            'lessThan',
-            'greaterThanOrEqual',
-            'lessThanOrEqual',
-            'exists',
-            'notExists',
-          ]),
-          value: z.any().optional(),
-        }),
-        20,
-        {min: 1},
-      ),
+      branches: z
+        .array(
+          z.object({
+            id: z.string().min(1),
+            name: z.string().min(1),
+            operator: z.enum([
+              'equals',
+              'notEquals',
+              'contains',
+              'notContains',
+              'greaterThan',
+              'lessThan',
+              'greaterThanOrEqual',
+              'lessThanOrEqual',
+              'exists',
+              'notExists',
+            ]),
+            value: z.any().optional(),
+          }),
+        )
+        .min(1)
+        .max(20),
     }),
   ]),
   webhook: z.object({
     url: z
       .string()
-      .url()
-      .max(WEBHOOK_URL_MAX)
+      // Counted as webhookOriginIsLiteral counts, in UTF-16 units: `.max()` counts an emoji as one
+      // character, and a URL it let through would skip that check
+      .refine(url => url.length <= WEBHOOK_URL_MAX, 'A webhook URL can have at most 2,048 characters')
+      .refine(isUrl, 'Invalid URL')
       .refine(webhookOriginIsLiteral, {message: 'A webhook URL can only have variables after its host'}),
     method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).default('POST'),
-    // Plunk Lite: the count before the values -- zod 3 checks every value of a record and keeps a
+    // Plunk Lite: the count before the values -- zod checks every value of a record and keeps a
     // problem for each one that fails
     headers: z
-      .record(z.unknown())
+      .record(z.string(), z.unknown())
       .refine(headers => Object.keys(headers).length <= WEBHOOK_HEADERS_MAX, {
         message: `A webhook step can have at most ${WEBHOOK_HEADERS_MAX} headers`,
       })
-      .pipe(z.record(z.string()))
+      .pipe(z.record(z.string(), z.string()))
       .optional(),
     body: jsonSchema.optional(),
   }),
   updateContact: z
     .object({
-      updates: z.record(z.any()).optional(),
+      updates: z.record(z.string(), z.any()).optional(),
       subscriptionAction: z.enum(['none', 'subscribe', 'unsubscribe']).optional(),
       /** Static segments to add the contact to and remove it from, by id */
       segments: z
         .object({
-          add: boundedArray(uuid, WORKFLOW_SEGMENT_CHANGES_MAX).default([]),
-          remove: boundedArray(uuid, WORKFLOW_SEGMENT_CHANGES_MAX).default([]),
+          add: z.array(uuid).max(WORKFLOW_SEGMENT_CHANGES_MAX).default([]),
+          remove: z.array(uuid).max(WORKFLOW_SEGMENT_CHANGES_MAX).default([]),
         })
         .refine(value => !value.add.some(id => value.remove.includes(id)), {
           message: 'A segment cannot be both added and removed',
@@ -636,7 +637,7 @@ export const DomainSchemas = {
     domain: z
       .string()
       .transform(normalizeDomain)
-      .pipe(z.string().min(3).max(253))
+      .pipe(z.string().min(3, 'Enter a domain').max(253, 'A domain can have at most 253 characters'))
       .refine(
         value => {
           // Basic domain validation regex
@@ -654,7 +655,7 @@ export const DomainSchemas = {
 };
 
 /** Plunk Lite: the segments a campaign leaves out */
-const campaignExcludedSegments = boundedArray(uuid, CAMPAIGN_EXCLUDED_SEGMENTS_MAX).optional();
+const campaignExcludedSegments = z.array(uuid).max(CAMPAIGN_EXCLUDED_SEGMENTS_MAX).optional();
 
 export const CampaignSchemas = {
   create: z.object({
@@ -706,7 +707,7 @@ export const CampaignSchemas = {
   // CampaignService.bulkUpdate rather than here, so it comes back in the same error
   // envelope as the ownership and status guards.
   bulkUpdate: z.object({
-    ids: boundedArray(uuid, 1000, {min: 1}),
+    ids: z.array(uuid).min(1).max(1000),
     delete: z.boolean().optional(),
     archived: z.boolean().optional(),
   }),
@@ -727,7 +728,9 @@ const requestSegments = z.preprocess(
       : isEmptySegmentEntry(value)
         ? undefined
         : value,
-  boundedArray(uuid.nullable(), REQUEST_SEGMENTS_MAX)
+  z
+    .array(uuid.nullable())
+    .max(REQUEST_SEGMENTS_MAX)
     .optional()
     .transform((entries): RequestedSegment[] =>
       (entries ?? []).flatMap((id, index) => (id === null ? [] : [{id, index}])),
@@ -751,26 +754,36 @@ export const ActionSchemas = {
   }),
   send: z
     .object({
-      to: z.union([
-        email, // Simple email string (backward compatible)
-        z.object({
-          // Object with name and email
-          name: recipientName.optional(),
-          email: email,
-        }),
-        boundedArray(
-          z.union([
-            email, // Array of email strings
-            z.object({
-              // Array of objects with name and email
-              name: recipientName.optional(),
-              email: email,
-            }),
-          ]),
-          SEND_MAX_RECIPIENTS,
-          {min: 1},
-        ),
-      ]),
+      to: z.union(
+        [
+          email, // Simple email string (backward compatible)
+          z.object({
+            // Object with name and email
+            name: recipientName.optional(),
+            email: email,
+          }),
+          z
+            .array(
+              z.union([
+                email, // Array of email strings
+                z.object({
+                  // Array of objects with name and email
+                  name: recipientName.optional(),
+                  email: email,
+                }),
+              ]),
+            )
+            .min(1)
+            .max(SEND_MAX_RECIPIENTS),
+        ],
+        {
+          // A union fails with just "Invalid input": say so when the list is only too long
+          error: issue =>
+            issue.code === 'invalid_union' && Array.isArray(issue.input) && issue.input.length > SEND_MAX_RECIPIENTS
+              ? `At most ${SEND_MAX_RECIPIENTS} recipients`
+              : undefined,
+        },
+      ),
       subject: z.string().min(1).max(998).regex(/^[^\r\n]*$/, 'Subject contains invalid characters').optional(),
       body: z.string().min(1).optional(),
       template: uuid.optional(),
@@ -787,15 +800,10 @@ export const ActionSchemas = {
             }),
           ],
           {
-            errorMap: (issue, ctx) => {
-              if (issue.code === z.ZodIssueCode.invalid_union) {
-                return {
-                  message:
-                    'Invalid "from" field. Expected a valid email string (e.g., "hello@example.com") or an object with an email field and optional name (e.g., {email: "hello@example.com", name: "My App"})',
-                };
-              }
-              return {message: ctx.defaultError};
-            },
+            error: issue =>
+              issue.code === 'invalid_union'
+                ? 'Invalid "from" field. Expected a valid email string (e.g., "hello@example.com") or an object with an email field and optional name (e.g., {email: "hello@example.com", name: "My App"})'
+                : undefined,
           },
         )
         .optional(),
@@ -804,42 +812,45 @@ export const ActionSchemas = {
         .record(
           z.string().regex(/^[^\r\n]+$/, 'Header key contains invalid characters'),
           z.string().max(998).regex(/^[^\r\n]*$/, 'Header value contains invalid characters'),
+          {error: issue => (issue.code === 'invalid_key' ? 'Header key contains invalid characters' : undefined)},
         )
         .optional(),
       data: boundedJson(TRACK_DATA_MAX_BYTES, TRACK_DATA_MAX_DEPTH).optional(),
       /** Plunk Lite: static segments to add each recipient sent to to, by id */
       segments: requestSegments,
-      attachments: boundedArray(
-        z
-          .object({
-            filename: z.string().min(1).max(255).regex(/^[^\r\n"]+$/, 'Filename contains invalid characters'),
-            content: z.string().min(1), // Base64 encoded file content
-            // Goes verbatim into the part's Content-Type header, so a line break would inject headers
-            contentType: z
-              .string()
-              .min(1)
-              .max(255)
-              .regex(/^[^\x00-\x1f\x7f]+$/, 'Content type contains invalid characters'),
-            contentId: z
-              .string()
-              .min(1)
-              .max(255)
-              .regex(/^[^<>\r\n]+$/, 'Content ID cannot contain <, >, \\r, or \\n')
-              .optional(),
-            disposition: z.enum(['attachment', 'inline']).default('attachment'),
-          })
-          .refine(data => data.disposition !== 'inline' || !!data.contentId, {
-            message: 'Content ID is required when disposition is inline',
-            path: ['contentId'],
-          }),
-        Number(process.env['MAX_ATTACHMENTS_COUNT'] ?? 10),
-      ).optional(),
+      attachments: z
+        .array(
+          z
+            .object({
+              filename: z.string().min(1).max(255).regex(/^[^\r\n"]+$/, 'Filename contains invalid characters'),
+              content: z.string().min(1), // Base64 encoded file content
+              // Goes verbatim into the part's Content-Type header, so a line break would inject headers
+              contentType: z
+                .string()
+                .min(1)
+                .max(255)
+                .regex(/^[^\x00-\x1f\x7f]+$/, 'Content type contains invalid characters'),
+              contentId: z
+                .string()
+                .min(1)
+                .max(255)
+                .regex(/^[^<>\r\n]+$/, 'Content ID cannot contain <, >, \\r, or \\n')
+                .optional(),
+              disposition: z.enum(['attachment', 'inline']).default('attachment'),
+            })
+            .refine(data => data.disposition !== 'inline' || !!data.contentId, {
+              message: 'Content ID is required when disposition is inline',
+              path: ['contentId'],
+            }),
+        )
+        .max(Number(process.env['MAX_ATTACHMENTS_COUNT'] ?? 10))
+        .optional(),
     })
     .superRefine((data, ctx) => {
       // Validate that either template or subject+body are provided
       if (!data.template && !(data.subject && data.body)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: 'Either template ID or both subject and body are required',
           path: ['template'],
         });
@@ -852,7 +863,7 @@ export const ActionSchemas = {
         const totalBase64Length = data.attachments.reduce((sum, att) => sum + att.content.length, 0);
         if (totalBase64Length > maxBase64Length) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: 'custom',
             message: `Total attachment size must not exceed ${maxSizeMb}MB`,
             path: ['attachments'],
           });
@@ -874,12 +885,15 @@ export const EventSchemas = {
   }),
 };
 
+const WHOLE_NUMBER = 'Enter a whole number above 0';
+const billingLimit = z.coerce.number<string | number>(WHOLE_NUMBER).int(WHOLE_NUMBER).positive(WHOLE_NUMBER).nullable();
+
 export const BillingLimitSchemas = {
   update: z.object({
-    workflows: z.coerce.number().int().positive().nullable(),
-    campaigns: z.coerce.number().int().positive().nullable(),
-    transactional: z.coerce.number().int().positive().nullable(),
-    inbound: z.coerce.number().int().positive().nullable(),
+    workflows: billingLimit,
+    campaigns: billingLimit,
+    transactional: billingLimit,
+    inbound: billingLimit,
   }),
 } as const;
 
@@ -959,14 +973,17 @@ export const isFailureNotice = (sourceKey: string) => NOTICE_KINDS.includes(sour
 export const AlertSchemas = {
   // An empty list turns the alert emails off; the dashboard banner stays.
   settings: z.object({
-    recipients: boundedArray(z.string().trim().toLowerCase().email(), ALERT_RECIPIENTS_MAX, {
-      maxMessage: `At most ${ALERT_RECIPIENTS_MAX} addresses`,
-    }),
+    recipients: z
+      .array(z.string().trim().toLowerCase().email())
+      .max(ALERT_RECIPIENTS_MAX, `At most ${ALERT_RECIPIENTS_MAX} addresses`),
     fromEmail: z.string().trim().toLowerCase().email().optional(),
     fromName: z.string().trim().max(100).optional(),
   }),
   // The failures the banner showed, each with the last failure it saw
   review: z.object({
-    seen: boundedArray(z.object({id: uuid, lastAt: z.string().datetime()}), FAILURE_ALERTS_OPEN_MAX, {min: 1}),
+    seen: z
+      .array(z.object({id: uuid, lastAt: z.string().datetime()}))
+      .min(1)
+      .max(FAILURE_ALERTS_OPEN_MAX),
   }),
 } as const;

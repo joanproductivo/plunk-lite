@@ -87,7 +87,7 @@ describe('WorkflowExecutionService - a step configuration that fails its schema'
 
     const error = await run.start();
 
-    expect(error.message).toBe('Invalid step configuration: url: String must contain at most 2048 character(s)');
+    expect(error.message).toBe('Invalid step configuration: url: A webhook URL can have at most 2,048 characters');
     expect((await run.stepRow()).error).toBe(error.message);
   });
 
@@ -109,7 +109,7 @@ describe('WorkflowExecutionService - a step configuration that fails its schema'
 
     const row = await run.stepRow();
     expect(row.status).toBe(StepExecutionStatus.FAILED);
-    expect(row.error).toContain('\ufffd…: Expected string, received number');
+    expect(row.error).toContain('\ufffd…: Invalid input: expected string, received number');
     expect(await run.status()).toBe(WorkflowExecutionStatus.FAILED);
     expect(await run.alert()).not.toBeNull();
   });
@@ -124,7 +124,7 @@ describe('WorkflowExecutionService - a step configuration that fails its schema'
     await run.start();
 
     expect((await run.stepRow()).error).toMatch(
-      /^Invalid step configuration: branches\.0\.operator: Invalid enum value/,
+      /^Invalid step configuration: branches\.0\.operator: Invalid option: expected one of /,
     );
   });
 

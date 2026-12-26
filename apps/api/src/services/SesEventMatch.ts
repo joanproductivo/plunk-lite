@@ -43,7 +43,7 @@ const sesMessageSchema = z
         timestamp: z.string().optional().catch(undefined),
         destination: z.array(z.string()).optional().catch(undefined),
         source: z.string().optional().catch(undefined),
-        tags: z.record(z.unknown()).optional().catch(undefined),
+        tags: z.record(z.string(), z.unknown()).optional().catch(undefined),
       })
       .passthrough(),
   })
