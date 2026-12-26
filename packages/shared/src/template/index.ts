@@ -15,6 +15,7 @@ import {preprocessTemplate} from './preprocess.js';
 
 export * from './brand.js';
 export * from './color.js';
+export * from './editorStyles.js';
 export * from './emailBlocks.js';
 export * from './emailBox.js';
 export * from './emailButton.js';
@@ -37,6 +38,7 @@ export {
   splitEmailMarkers,
   textToPreheader,
 } from './markers.js';
+export {decodeEntities, spacedPath} from './preprocess.js';
 export * from './unsubscribeFooter.js';
 
 /** A template parsed once and ready to be rendered against many recipients. */

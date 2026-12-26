@@ -1,3 +1,5 @@
+import {decodeEntities, spacedPath} from '@plunk/shared';
+
 import type {ContactField} from './hooks/useContacts';
 
 /**
@@ -92,7 +94,7 @@ const RUNTIME_NAMES = [
   'optOutUrl',
 ];
 
-const IDENTIFIER = /[A-Za-z_][A-Za-z0-9_.]*/g;
+const IDENTIFIER = /[\p{L}_][\p{L}\p{M}\p{N}_.]*/gu;
 
 /**
  * Remove what is not a reference before tokenizing.
@@ -165,7 +167,10 @@ export function collectReferences(source: string): References {
   for (const match of withoutRaw.matchAll(/\{\{([\s\S]*?)\}\}/g)) {
     // Plunk's legacy `?? fallback` is a literal string, not a second variable.
     const expression = (match[1] ?? '').split('??')[0] ?? '';
-    referenced.push(...identifiersIn(expression));
+    // A name with spaces is one field, as sending reads it, not one per word
+    const spaced = spacedPath(decodeEntities(expression).replace(/^[-+]|[-+]$/g, ''));
+    const root = spaced && rootOf(spaced.join('.'));
+    referenced.push(...(root ? [root] : identifiersIn(expression)));
   }
 
   for (const match of withoutRaw.matchAll(/\{%([\s\S]*?)%\}/g)) {
@@ -174,12 +179,13 @@ export function collectReferences(source: string): References {
     const remainder = rest.join(' ');
 
     if (tag === 'assign') {
-      const [target, value = ''] = remainder.split('=');
-      const name = target?.trim();
+      // Only the first `=` assigns: the value may hold more of them, in a text or a filter
+      const [target = '', ...value] = remainder.split('=');
+      const name = target.trim();
       if (name) {
         bound.add(name);
       }
-      referenced.push(...identifiersIn(value));
+      referenced.push(...identifiersIn(value.join('=')));
       continue;
     }
 

@@ -139,6 +139,26 @@ describe('lintTemplateFields', () => {
     });
   });
 
+  it('takes a name with spaces as one field, as sending does', () => {
+    const fields: ContactField[] = [...FIELDS, {field: 'data.first name', type: 'string', coverage: 100}];
+
+    expect(lintTemplateFields('{{first name}} {{data.first name}} {{- first&nbsp;name ?? you -}}', fields)).toEqual([]);
+    expect(lintTemplateFields('{{last name}}', fields).map(w => w.field)).toEqual(['last name']);
+  });
+
+  it('reads names in any language whole', () => {
+    const fields: ContactField[] = [...FIELDS, {field: 'data.código', type: 'string', coverage: 100}];
+
+    expect(lintTemplateFields('{{código}} {% if código %}A{% endif %}', fields)).toEqual([]);
+    expect(lintTemplateFields('{{población}}', fields).map(w => w.field)).toEqual(['población']);
+  });
+
+  it('splits an assign at its first equals sign only', () => {
+    const source = '{% assign offer = plann | append: "a=b" %}{% assign same = cart == missing %}{{offer}}{{same}}';
+
+    expect(lintTemplateFields(source, FIELDS).map(w => w.field)).toEqual(['plann', 'missing']);
+  });
+
   it('reports each field once and caps the list', () => {
     const source = '{{a1}} {{a1}} {{b2}} {{c3}} {{d4}} {{e5}}';
     const warnings = lintTemplateFields(source, FIELDS);

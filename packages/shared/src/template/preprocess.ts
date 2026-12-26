@@ -28,9 +28,9 @@ const ENTITY_PATTERN = /&(?:lt|gt|quot|apos|amp|nbsp|#34|#39|#160);/g;
 
 /**
  * A plain variable path and nothing else — no filters, operators, quotes or brackets.
- * Used to detect the legacy `{{first name}}` form, which Liquid cannot express.
+ * Used to detect the legacy `{{first name}}` form, which Liquid cannot express, in any language.
  */
-const BARE_PATH = /^[A-Za-z_][\w .-]*$/;
+const BARE_PATH = /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_ .-]*$/u;
 
 /**
  * A filter that ends an output's chain and keeps it from being escaped again: `| raw`, or one
@@ -133,16 +133,14 @@ function toLiquidLiteral(raw: string): string {
 }
 
 /**
- * Route a key containing spaces through the scope alias. `{{first name}}` becomes
- * `{{ __plunk["first name"] }}` and `{{profile.first name}}` becomes
- * `{{ __plunk["profile"]["first name"] }}`, mirroring how the old renderer resolved
- * dotted paths segment by segment.
+ * The segments of a path to a field whose name has spaces (`first name`, `profile.first name`), or
+ * null for any other expression.
  */
-function rewriteSpacedPath(expression: string): string {
+export function spacedPath(expression: string): string[] | null {
   const path = expression.trim();
 
   if (!path.includes(' ') || !BARE_PATH.test(path)) {
-    return expression;
+    return null;
   }
 
   const segments = path
@@ -150,11 +148,18 @@ function rewriteSpacedPath(expression: string): string {
     .map(segment => segment.trim())
     .filter(segment => segment.length > 0);
 
-  if (segments.length === 0) {
-    return expression;
-  }
+  return segments.length > 0 ? segments : null;
+}
 
-  return SCOPE_ALIAS + segments.map(segment => `[${JSON.stringify(segment)}]`).join('');
+/**
+ * Route a key containing spaces through the scope alias. `{{first name}}` becomes
+ * `{{ __plunk["first name"] }}` and `{{profile.first name}}` becomes
+ * `{{ __plunk["profile"]["first name"] }}`, mirroring how the old renderer resolved
+ * dotted paths segment by segment.
+ */
+function rewriteSpacedPath(expression: string): string {
+  const segments = spacedPath(expression);
+  return segments ? SCOPE_ALIAS + segments.map(segment => `[${JSON.stringify(segment)}]`).join('') : expression;
 }
 
 function rewriteOutput(inner: string): string {

@@ -79,6 +79,20 @@ describe('renderTemplate', () => {
       expect(renderTemplate('{{profile.first name}}', {profile: {'first name': 'Ada'}})).toBe('Ada');
     });
 
+    it.each([
+      ['código postal', '08001'],
+      ['prénom usuel', 'Zoé'],
+      ['имя клиента', 'Ада'],
+      ['2024 plan', 'pro'],
+    ])('resolves {{%s}}, in any language', (name, value) => {
+      expect(renderTemplate(`{{${name}}}`, {[name]: value})).toBe(value);
+    });
+
+    it('leaves numbers and filtered names as they were', () => {
+      expect(renderTemplate('{{ 5 }}', {})).toBe('5');
+      expect(renderTemplate('{{ código | upcase }}', {código: 'a'})).toBe('A');
+    });
+
     it('renders an empty placeholder as an empty string', () => {
       expect(renderTemplate('[{{}}][{{ }}]', {})).toBe('[][]');
     });

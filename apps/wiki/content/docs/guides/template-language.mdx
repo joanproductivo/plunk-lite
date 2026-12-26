@@ -34,7 +34,7 @@ A variable that isn't set renders as an empty string — it never errors and nev
 
 ### Fields whose names contain spaces
 
-CSV imports build field names from your column headers, so a "First Name" column becomes the field `first name`. Reference it directly, or with a bracket lookup if you want to combine it with filters:
+CSV imports build field names from your column headers, so a "First Name" column becomes the field `first name`. Reference it directly, or with a bracket lookup if you want to combine it with filters. Letters of any language work, so `{{código postal}}` does too:
 
 ```html
 <p>Hi {{first name}}</p>
@@ -177,7 +177,7 @@ Templates written before Liquid keep rendering the same output in almost every c
 **Behaviour to check before upgrading**
 
 - Balanced tag markup in body copy is now executed. Prose like `Write {% if x %}…{% endif %} to branch` used to print verbatim and now evaluates to nothing. Wrap it in `{% raw %}` to keep it as text. Unbalanced markup — `Use {% if x %} in docs` — still fails to parse and survives untouched.
-- A custom field whose name contains `|`, quotes or other operator characters is now parsed as an expression. Field names made of letters, digits, `_`, `-`, `.` and spaces are unaffected.
+- A custom field whose name contains `|`, quotes or other operator characters is now parsed as an expression. Field names made of letters of any language, digits, `_`, `-`, `.` and spaces are unaffected.
 
 ## What's next
 
