@@ -257,7 +257,7 @@ function BrandForm({
           title="Brand preview"
           sandbox=""
           srcDoc={wrapEmailWithFooter(sample(brand), toProjectBrand(brand), footer)}
-          className="h-[480px] w-full rounded border border-neutral-200 bg-white"
+          className="always-light h-[480px] w-full rounded border border-neutral-200 bg-white"
         />
       </div>
     </div>

@@ -199,7 +199,7 @@ function FooterForm({
             brand ?? BRAND_DEFAULTS,
             footerParagraph({language: code, projectName, href: '#', footers, kind}),
           )}
-          className="h-[320px] w-full rounded border border-neutral-200 bg-white"
+          className="always-light h-[320px] w-full rounded border border-neutral-200 bg-white"
         />
       </div>
     </div>

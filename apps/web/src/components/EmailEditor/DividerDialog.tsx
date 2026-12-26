@@ -63,7 +63,7 @@ function DividerForm({
           onChange={value => set('spacing', value)}
         />
       </div>
-      <div className="rounded border border-neutral-200 bg-white px-4">
+      <div className="always-light rounded border border-neutral-200 bg-white px-4">
         <div
           style={{
             borderTop: `${DIVIDER_THICKNESS[attrs.thickness]}px solid ${color ?? DIVIDER_DEFAULTS.color}`,

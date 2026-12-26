@@ -121,7 +121,7 @@ function SocialForm(props: {
               onCheckedChange={checked => toggle(item.network, checked === true)}
             />
             {/* eslint-disable-next-line @next/next/no-img-element -- an icon in the project's storage */}
-            <img src={item.icon} alt="" width={20} height={20} />
+            <img src={item.icon} alt="" width={20} height={20} className="always-light rounded-sm bg-white" />
             <Label htmlFor={`social-${item.network}`} className="text-sm">
               {SOCIAL_NETWORKS[item.network]}
             </Label>

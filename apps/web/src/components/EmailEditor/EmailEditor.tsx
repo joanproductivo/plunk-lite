@@ -539,7 +539,8 @@ export function EmailEditor({
             />
             <div
               className={cn(
-                'min-h-[400px] max-h-[600px] overflow-y-auto',
+                // An email looks the same in both themes. The background is for a brand without one
+                'always-light rounded-b-lg bg-white min-h-[400px] max-h-[600px] overflow-y-auto',
                 fillHeight && 'xl:min-h-0 xl:max-h-none xl:flex-1',
               )}
               style={canvas.outer}
@@ -640,7 +641,7 @@ export function EmailEditor({
                 maxWidth: '100%',
               }}
             >
-              <div className="bg-white rounded-lg border border-neutral-300 shadow-lg overflow-hidden">
+              <div className="always-light bg-white rounded-lg border border-neutral-300 shadow-lg overflow-hidden">
                 {/* Email Header Preview */}
                 {(subject || preheader || from || replyTo) && (
                   <div className="bg-neutral-50 border-b border-neutral-200 p-4 space-y-2">
