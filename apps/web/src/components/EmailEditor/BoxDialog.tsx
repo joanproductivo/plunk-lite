@@ -202,7 +202,7 @@ function BoxForm({
       />
 
       <div
-        className="always-light text-sm"
+        className="always-light bg-white text-sm"
         style={{
           backgroundColor: background ?? undefined,
           color: text ?? undefined,

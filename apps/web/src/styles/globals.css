@@ -160,17 +160,15 @@
     --tone-code: 100%;
     --tone-tint: 100%;
     --dot-grid: #e5e7eb;
-    --dot-grid-strong: #dcdcdc;
     --flow-line: #94a3b8;
     --flow-minimap-mask: rgb(0 0 0 / 0.05);
 }
 
 .dark {
-    --tone-ink: 65%;
+    --tone-ink: 62%;
     --tone-code: 48%;
     --tone-tint: 0%;
     --dot-grid: oklch(0.298 0 0);
-    --dot-grid-strong: oklch(0.335 0 0);
     --flow-line: oklch(0.48 0 0);
     --flow-minimap-mask: rgb(0 0 0 / 0.35);
 }
@@ -236,7 +234,7 @@ html body {
     background: var(--color-background);
 }
 
-/* The editor's {{ and {% menus, which tippy mounts on <body> from EditorStyles. */
+/* The editor's {{, {% and / menus, which tippy mounts on <body> from EditorStyles. */
 .dark .tippy-box[data-theme~='variable-suggestion'] {
     background-color: oklch(0.268 0 0);
     border-color: oklch(0.35 0 0);

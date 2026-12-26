@@ -55,7 +55,7 @@ function SocialIconPreview({
       height={size}
       viewBox={`${-inset} ${-inset} ${box} ${box}`}
       aria-label={SOCIAL_NETWORKS[network]}
-      className="always-light rounded-sm bg-white"
+      className="always-light bg-white"
     >
       {shape === 'circle' && <circle cx={ICON_GRID / 2} cy={ICON_GRID / 2} r={box / 2} fill={fill} />}
       {shape === 'square' && (

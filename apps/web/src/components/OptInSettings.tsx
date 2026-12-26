@@ -305,7 +305,11 @@ function OptInLogoField({
       <Label className="text-sm font-medium mb-2 block">Logo</Label>
       {url && (
         // eslint-disable-next-line @next/next/no-img-element -- an image the project chose, of any host
-        <img src={url} alt="" className="always-light mb-2 max-h-16 max-w-full rounded border border-neutral-200 bg-white p-1" />
+        <img
+          src={url}
+          alt=""
+          className="always-light mb-2 max-h-16 max-w-full rounded border border-neutral-200 bg-white p-1"
+        />
       )}
       <div className="flex gap-2">
         <Button type="button" variant="outline" disabled={disabled} onClick={() => setChoosing(true)}>

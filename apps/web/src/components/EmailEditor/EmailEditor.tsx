@@ -64,6 +64,7 @@ import {
 } from '@plunk/ui';
 import {AlertTriangle, Code2, Eye, Monitor, PenLine, Smartphone, Tablet} from 'lucide-react';
 import {wrapEmailWithStyles} from '../../lib/emailStyles';
+import {withoutThemeColors} from '../../lib/tone';
 import 'tippy.js/dist/tippy.css';
 
 interface EmailEditorProps {
@@ -227,6 +228,8 @@ export function EmailEditor({
     editorProps: {
       // In the email's brand; useEditor applies these again whenever they change
       attributes: editorAttributes(emailBrand.look),
+      transformPastedHTML: html =>
+        document.documentElement.classList.contains('dark') ? withoutThemeColors(html) : html,
     },
     onUpdate: ({editor}) => {
       const html = editor.getHTML();

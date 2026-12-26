@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {THEME_KEY, themeScript} from '../theme-script';
+import {THEME_KEY, themeScript} from '../theme-script.js';
 
 const LIGHT_PATHS = ['unsubscribe', 'subscribe', 'manage', 'confirm', 'opt-out'];
 
@@ -34,13 +34,16 @@ function stubPage({prefersDark = false, pathname = '/', blocked = false} = {}) {
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('document', page);
   vi.stubGlobal('localStorage', {
-    getItem: blocked ? refuse : (key: string) => store.get(key) ?? null,
-    setItem: blocked ? refuse : (key: string, value: string) => store.set(key, value),
-    removeItem: blocked ? refuse : (key: string) => store.delete(key),
+    getItem: (key: string) => (blocked ? refuse() : (store.get(key) ?? null)),
+    setItem: (key: string, value: string) => (blocked ? refuse() : store.set(key, value)),
+    removeItem: (key: string) => (blocked ? refuse() : store.delete(key)),
   });
 
   return {
     store,
+    unblock: () => {
+      blocked = false;
+    },
     themeColor: () => meta.content,
     isDark: () => classes.has('dark'),
     isLocked: () => dataset.themeLocked === 'light',
@@ -59,10 +62,10 @@ function stubPage({prefersDark = false, pathname = '/', blocked = false} = {}) {
 }
 
 // The choice that could not be saved lives in the module, so each test starts with a new one.
-let theme: typeof import('../theme');
+let theme: typeof import('../theme.js');
 beforeEach(async () => {
   vi.resetModules();
-  theme = await import('../theme');
+  theme = await import('../theme.js');
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -95,6 +98,17 @@ describe('setThemePreference', () => {
     expect(page.isDark()).toBe(true);
     theme.setThemePreference('system');
     expect(page.isDark()).toBe(false);
+  });
+
+  it('goes back to the storage once it takes a choice again', () => {
+    const page = stubPage({blocked: true});
+    theme.watchTheme();
+    theme.setThemePreference('dark');
+    page.unblock();
+    theme.setThemePreference('light');
+    expect(theme.getThemePreference()).toBe('light');
+    page.fromOtherTab('dark');
+    expect(theme.getThemePreference()).toBe('dark');
   });
 
   it('changes the browser bar with the page', () => {
