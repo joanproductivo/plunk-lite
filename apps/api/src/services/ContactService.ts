@@ -1,5 +1,5 @@
 import {type Contact, EmailStatus, Prisma} from '@plunk/db';
-import {EMAIL_ADDRESS_MAX, hasEmailShape} from '@plunk/shared';
+import {EMAIL_ADDRESS_MAX, hasEmailShape, RESERVED_CONTACT_FIELDS} from '@plunk/shared';
 import type {
   BulkContactActionSelector,
   ContactListFilter,
@@ -295,19 +295,8 @@ export class ContactService {
       existing && typeof existing === 'object' && !Array.isArray(existing) ? (existing as Record<string, unknown>) : {};
     const merged: Record<string, unknown> = {...base};
 
-    const reservedFields = [
-      'plunk_id',
-      'plunk_email',
-      'id',
-      'email',
-      'unsubscribeUrl',
-      'subscribeUrl',
-      'manageUrl',
-      'optOutUrl',
-    ];
-
     for (const [key, value] of Object.entries(incoming)) {
-      if (reservedFields.includes(key)) continue;
+      if (RESERVED_CONTACT_FIELDS.includes(key)) continue;
       if (value === '') continue;
       if (value === null) {
         delete merged[key];

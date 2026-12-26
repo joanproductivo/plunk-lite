@@ -15,3 +15,15 @@ export function toSafeNumber(text: string): number | undefined {
   const number = Number(trimmed);
   return Math.abs(number) <= Number.MAX_SAFE_INTEGER ? number : undefined;
 }
+
+/** Names a contact's custom field cannot take: the API ignores them, so what is sent under one is lost */
+export const RESERVED_CONTACT_FIELDS: readonly string[] = [
+  'plunk_id',
+  'plunk_email',
+  'id',
+  'email',
+  'unsubscribeUrl',
+  'subscribeUrl',
+  'manageUrl',
+  'optOutUrl',
+];

@@ -1,81 +1,44 @@
+import type {Json} from '@plunk/shared';
 import {Button, Input, Label} from '@plunk/ui';
 import {Plus, Trash2} from 'lucide-react';
 import {useState} from 'react';
 
-interface KeyValuePair {
-  id: string;
+import {type CustomData, parseCustomValue} from '../lib/customData';
+
+interface Pair {
+  id: number;
   key: string;
-  value: string;
+  /** What the field shows. `value` is read from it only once it is edited. */
+  text: string;
+  value: Json;
 }
 
 interface KeyValueEditorProps {
-  initialData?: Record<string, string | number | boolean> | null;
-  onChange?: (data: Record<string, string | number | boolean> | null) => void;
+  initialData?: CustomData | null;
+  onChange: (data: CustomData | null) => void;
 }
 
+const asText = (value: Json) => (typeof value === 'string' ? value : JSON.stringify(value));
+
+/** Custom data fields, one row per field. A row without a name is left out of what it reports. */
 export function KeyValueEditor({initialData, onChange}: KeyValueEditorProps) {
-  const [pairs, setPairs] = useState<KeyValuePair[]>(() => {
-    // Initialize state from initialData only once on mount
-    if (initialData && typeof initialData === 'object') {
-      return Object.entries(initialData).map(([key, value], index) => ({
-        id: `initial-${index}-${Date.now()}`,
-        key,
-        value: String(value),
-      }));
-    }
-    return [];
-  });
+  const [pairs, setPairs] = useState<Pair[]>(() =>
+    Object.entries(initialData ?? {}).map(([key, value], id) => ({id, key, text: asText(value), value})),
+  );
 
-  // Notify parent of changes based on given pairs
-  const notifyChange = (updatedPairs: KeyValuePair[]) => {
-    if (!onChange) return;
-
-    // Filter out empty pairs
-    const validPairs = updatedPairs.filter(pair => pair.key.trim() !== '');
-
-    if (validPairs.length === 0) {
-      onChange(null);
-    } else {
-      const data = validPairs.reduce(
-        (acc, pair) => {
-          // Try to parse as number or boolean, otherwise keep as string
-          let value: string | number | boolean = pair.value;
-          if (pair.value === 'true') value = true;
-          else if (pair.value === 'false') value = false;
-          else if (!isNaN(Number(pair.value)) && pair.value.trim() !== '') value = Number(pair.value);
-
-          acc[pair.key] = value;
-          return acc;
-        },
-        {} as Record<string, string | number | boolean>,
-      );
-      onChange(data);
-    }
+  const change = (next: Pair[]) => {
+    setPairs(next);
+    const named = next.filter(pair => pair.key.trim() !== '');
+    onChange(named.length > 0 ? Object.fromEntries(named.map(pair => [pair.key, pair.value])) : null);
   };
 
-  const addPair = () => {
-    const newPairs = [...pairs, {id: `new-${Date.now()}`, key: '', value: ''}];
-    setPairs(newPairs);
-    notifyChange(newPairs);
-  };
+  const addPair = () =>
+    change([...pairs, {id: Math.max(-1, ...pairs.map(pair => pair.id)) + 1, key: '', text: '', value: ''}]);
 
-  const updateKey = (id: string, newKey: string) => {
-    const updated = pairs.map(pair => (pair.id === id ? {...pair, key: newKey} : pair));
-    setPairs(updated);
-    notifyChange(updated);
-  };
+  const updatePair = (id: number, patch: Partial<Pair>) =>
+    change(pairs.map(pair => (pair.id === id ? {...pair, ...patch} : pair)));
 
-  const updateValue = (id: string, newValue: string) => {
-    const updated = pairs.map(pair => (pair.id === id ? {...pair, value: newValue} : pair));
-    setPairs(updated);
-    notifyChange(updated);
-  };
-
-  const removePair = (id: string) => {
-    const updated = pairs.filter(pair => pair.id !== id);
-    setPairs(updated);
-    notifyChange(updated);
-  };
+  const removePair = (id: number) => change(pairs.filter(pair => pair.id !== id));
 
   return (
     <div className="space-y-3">
@@ -99,22 +62,30 @@ export function KeyValueEditor({initialData, onChange}: KeyValueEditorProps) {
               <div className="flex-1">
                 <Input
                   type="text"
+                  aria-label="Field name"
                   placeholder="e.g., plan"
                   value={pair.key}
-                  onChange={e => updateKey(pair.id, e.target.value)}
+                  onChange={e => updatePair(pair.id, {key: e.target.value})}
                   className="text-sm"
                 />
               </div>
               <div className="flex-1">
                 <Input
                   type="text"
+                  aria-label="Field value"
                   placeholder="e.g., pro"
-                  value={pair.value}
-                  onChange={e => updateValue(pair.id, e.target.value)}
+                  value={pair.text}
+                  onChange={e => updatePair(pair.id, {text: e.target.value, value: parseCustomValue(e.target.value)})}
                   className="text-sm"
                 />
               </div>
-              <Button type="button" variant="destructiveGhost" size="icon" onClick={() => removePair(pair.id)}>
+              <Button
+                type="button"
+                variant="destructiveGhost"
+                size="icon"
+                aria-label="Remove field"
+                onClick={() => removePair(pair.id)}
+              >
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>

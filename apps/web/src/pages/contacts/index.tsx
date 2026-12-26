@@ -53,6 +53,7 @@ import {
   type FacetedFilterOption,
 } from '../../components/data-table';
 import {KeyValueEditor} from '../../components/KeyValueEditor';
+import {type CustomData, reservedField} from '../../lib/customData';
 import {network} from '../../lib/network';
 import {ContactStatusBadge, ContactStatusIcon} from '../../lib/contactStatus';
 import {formatRelativeTime} from '../../lib/dateUtils';
@@ -556,6 +557,7 @@ export default function ContactsPage() {
                 setSearchInput('');
                 setSearch('');
                 resetPagination();
+                clearSelection();
               }}
               placeholder="Search by email…"
               className="flex-1"
@@ -871,7 +873,7 @@ function CreateContactDialog({open, onOpenChange, onSuccess}: CreateContactDialo
   // Plunk Lite: off until someone switches it on, so no contact is subscribed without a decision;
   // off again whenever the dialog closes, saved or cancelled
   const [subscribed, setSubscribed] = useState(false);
-  const [customData, setCustomData] = useState<Record<string, string | number | boolean> | null>(null);
+  const [customData, setCustomData] = useState<CustomData | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -882,6 +884,11 @@ function CreateContactDialog({open, onOpenChange, onSuccess}: CreateContactDialo
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const reserved = reservedField(customData);
+    if (reserved) {
+      toast.error(`“${reserved}” is a reserved name. Give the field another one.`);
+      return;
+    }
     setIsSubmitting(true);
 
     try {
