@@ -28,6 +28,7 @@ import type {Workflow, WorkflowStep, WorkflowTransition} from '@plunk/db';
 import type {ParkedGroup, StepWait} from '@plunk/types';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {network} from '../../lib/network';
+import {workflowProblems} from '../../lib/workflowProblems';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -46,10 +47,10 @@ import {NextSeo} from 'next-seo';
 import {ParkedContactsBanner} from '../../components/ParkedContactsBanner';
 import {WorkflowBuilder} from '../../components/WorkflowBuilder';
 import {WorkflowExecutionsTable, type PaginatedExecutions} from '../../components/WorkflowExecutionsTable';
+import {setWorkflowEnabled} from '../../components/setWorkflowEnabled';
 import {EditStepDialog} from '../../components/workflow-steps';
-import {hasUpdateContactAction} from '../../components/workflow-steps/shared';
 import {ReactFlowProvider} from '@xyflow/react';
-import {WorkflowSchemas, WorkflowStepConfigSchemas} from '@plunk/shared';
+import {WorkflowSchemas} from '@plunk/shared';
 
 interface WorkflowWithDetails extends Workflow {
   steps: (WorkflowStep & {
@@ -111,172 +112,9 @@ export default function WorkflowEditorPage() {
   // The banner speaks of executions, so one of them is "it", not "they"
   const oneActive = activeExecutionsCount === 1;
 
-  // Validate workflow configuration
-  const validateWorkflow = (workflow: WorkflowWithDetails): {valid: boolean; errors: string[]} => {
-    const errors: string[] = [];
-
-    // Check if there are any steps
-    if (workflow.steps.length === 0) {
-      errors.push('Workflow must have at least one step');
-      return {valid: false, errors};
-    }
-
-    // Validate each step
-    workflow.steps.forEach(step => {
-      const config = step.config && typeof step.config === 'object' && !Array.isArray(step.config) ? step.config : {};
-
-      switch (step.type) {
-        case 'SEND_EMAIL':
-          if (!step.templateId) {
-            errors.push(`"${step.name}" step is missing an email template`);
-          }
-          break;
-
-        case 'DELAY':
-          // Plunk Lite: or a wait until a date
-          if (!WorkflowStepConfigSchemas.delay.safeParse(config).success) {
-            errors.push(`"${step.name}" step has a missing or invalid delay (a duration, or a date and time zone)`);
-          }
-          break;
-
-        case 'CONDITION':
-          if (config.mode === 'multi') {
-            // Multi-branch validation
-            if (!config.field) {
-              errors.push(`"${step.name}" step is missing condition field`);
-            }
-            if (!Array.isArray(config.branches) || config.branches.length === 0) {
-              errors.push(`"${step.name}" step needs at least one branch`);
-            }
-          } else {
-            // Extract field name from both legacy format (object) and new format (string)
-            let fieldValue = '';
-            if (config.field) {
-              if (typeof config.field === 'object' && config.field !== null && 'field' in config.field) {
-                fieldValue = String(config.field.field || '');
-              } else {
-                fieldValue = String(config.field);
-              }
-            }
-
-            if (!fieldValue || !config.operator) {
-              errors.push(`"${step.name}" step is missing condition configuration (field or operator)`);
-            }
-            // Check if value is required for this operator
-            const operatorNeedsValue = !['exists', 'notExists'].includes(String(config.operator || ''));
-            if (operatorNeedsValue && (config.value === undefined || config.value === null || config.value === '')) {
-              errors.push(`"${step.name}" step is missing a value for the condition`);
-            }
-          }
-          break;
-
-        case 'WAIT_FOR_EVENT':
-          if (!config.eventName) {
-            errors.push(`"${step.name}" step is missing event name`);
-          }
-          break;
-
-        case 'WEBHOOK':
-          if (!config.url) {
-            errors.push(`"${step.name}" step is missing webhook URL`);
-          }
-          break;
-
-        case 'UPDATE_CONTACT':
-          if (!hasUpdateContactAction(config)) {
-            errors.push(`"${step.name}" step is missing contact updates, a subscription action or a segment`);
-          }
-          break;
-      }
-    });
-
-    // Check for orphaned steps (steps with no incoming or outgoing transitions, except TRIGGER and EXIT)
-    const triggerSteps = workflow.steps.filter(s => s.type === 'TRIGGER');
-
-    workflow.steps.forEach(step => {
-      if (step.type !== 'TRIGGER' && step.type !== 'EXIT') {
-        const hasIncoming = step.incomingTransitions && step.incomingTransitions.length > 0;
-        const hasOutgoing = step.outgoingTransitions && step.outgoingTransitions.length > 0;
-
-        if (!hasIncoming && !hasOutgoing) {
-          errors.push(`"${step.name}" step is not connected to the workflow`);
-        }
-      }
-    });
-
-    // Check if there's a TRIGGER step
-    if (triggerSteps.length === 0) {
-      errors.push('Workflow must have a trigger step');
-    }
-
-    // Check for CONDITION steps that don't have all required branches connected
-    workflow.steps.forEach(step => {
-      if (step.type === 'CONDITION' && step.outgoingTransitions) {
-        const config = step.config && typeof step.config === 'object' && !Array.isArray(step.config) ? step.config : {};
-
-        // Determine expected branches based on mode
-        let expectedBranches: string[];
-        if ((config as any).mode === 'multi' && Array.isArray((config as any).branches)) {
-          expectedBranches = [...(config as any).branches.map((b: any) => b.id), 'default'];
-        } else {
-          expectedBranches = ['yes', 'no'];
-        }
-
-        const missingBranches = expectedBranches.filter(branchId => {
-          return !step.outgoingTransitions.some(t => {
-            const condition = t.condition;
-            return condition && typeof condition === 'object' && 'branch' in condition && condition.branch === branchId;
-          });
-        });
-
-        if (missingBranches.length > 0) {
-          if ((config as any).mode === 'multi') {
-            const branchNames = missingBranches.map(id => {
-              if (id === 'default') return 'Default';
-              const branch = (config as any).branches?.find((b: any) => b.id === id);
-              return branch?.name || id;
-            });
-            errors.push(`"${step.name}" condition step is missing connections for: ${branchNames.join(', ')}`);
-          } else {
-            errors.push(`"${step.name}" condition step must have both YES and NO branches connected`);
-          }
-        }
-      }
-    });
-
-    return {valid: errors.length === 0, errors};
-  };
-
   const handleToggleEnabled = async () => {
-    if (!workflow) return;
-
-    // If trying to enable, validate first
-    if (!workflow.enabled) {
-      const validation = validateWorkflow(workflow);
-      if (!validation.valid) {
-        toast.error(
-          <div>
-            <div className="font-semibold mb-1">Cannot enable workflow</div>
-            <ul className="list-disc list-inside text-sm">
-              {validation.errors.map((error, i) => (
-                <li key={i}>{error}</li>
-              ))}
-            </ul>
-          </div>,
-          {duration: 8000},
-        );
-        return;
-      }
-    }
-
-    try {
-      await network.fetch<Workflow, typeof WorkflowSchemas.update>('PATCH', `/workflows/${id}`, {
-        enabled: !workflow.enabled,
-      });
-      toast.success(`Workflow ${!workflow.enabled ? 'enabled' : 'disabled'}`);
+    if (workflow && (await setWorkflowEnabled(workflow.id, !workflow.enabled))) {
       void mutate();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Couldn’t change the workflow. Try again.');
     }
   };
 
@@ -345,6 +183,9 @@ export default function WorkflowEditorPage() {
       </DashboardLayout>
     );
   }
+
+  const errors = workflowProblems(workflow.steps);
+  const validation = {valid: errors.length === 0, errors};
 
   return (
     <DashboardLayout>
@@ -448,7 +289,7 @@ export default function WorkflowEditorPage() {
             enabled={workflow.enabled}
             parked={workflow.parked}
             pace={workflow.continuePace}
-            validation={validateWorkflow(workflow)}
+            validation={validation}
             onContinued={() => void mutate()}
           />
         )}
@@ -482,7 +323,6 @@ export default function WorkflowEditorPage() {
         {/* Validation Warning Banner / Ready-to-enable Banner */}
         {!workflow.enabled &&
           (() => {
-            const validation = validateWorkflow(workflow);
             if (!validation.valid) {
               return (
                 <Alert variant="warning">
@@ -674,7 +514,9 @@ function SettingsDialog({workflow, parkedTotal, open, onOpenChange, onSave}: Set
         allowReentry,
         // Only when it changes: the switch lives in a table of its own (Plunk Lite)
         keepUntilExit: keepUntilExit !== (workflow.keepUntilExit ?? false) ? keepUntilExit : undefined,
-        triggerConfig: eventName.trim() ? {eventName: eventName.trim()} : undefined,
+        // Only when it changes: the API refuses a new trigger while contacts are in the workflow
+        triggerConfig:
+          eventName.trim() && eventName.trim() !== triggerConfig?.eventName ? {eventName: eventName.trim()} : undefined,
       });
     } finally {
       setIsSubmitting(false);

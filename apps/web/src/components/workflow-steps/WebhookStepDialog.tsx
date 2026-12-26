@@ -21,8 +21,9 @@ import {toast} from 'sonner';
 import useSWR from 'swr';
 
 import {WIKI_URI} from '../../lib/constants';
+import {getStepConfig} from '../../lib/workflowProblems';
 
-import {type EditStepDialogProps, getStepConfig, StepDialogShell, useStepUpdate} from './shared';
+import {type EditStepDialogProps, StepDialogShell, useStepUpdate} from './shared';
 
 interface HeaderEntry {
   key: string;
@@ -72,7 +73,19 @@ export function WebhookStepDialog({step, workflowId, open, onOpenChange, onSucce
     {revalidateOnFocus: false},
   );
 
-  const {update, isSubmitting} = useStepUpdate(workflowId, step.id);
+  const headers = Object.fromEntries(
+    webhookHeaders
+      .map(({key, value}) => [key.trim(), value.trim()] as const)
+      .filter(([key, value]) => key !== '' && value !== ''),
+  );
+  const body = customPayload ? parsePayload(payloadText) : bareBody;
+
+  const {update, isSubmitting} = useStepUpdate(workflowId, step, {
+    url: webhookUrl,
+    method: webhookMethod,
+    headers,
+    ...(body ? {body} : {}),
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,26 +95,12 @@ export function WebhookStepDialog({step, workflowId, open, onOpenChange, onSucce
       return;
     }
 
-    const headers: Record<string, string> = {};
-    webhookHeaders.forEach(header => {
-      if (header.key.trim() && header.value.trim()) {
-        headers[header.key.trim()] = header.value.trim();
-      }
-    });
-
-    let body: Record<string, unknown> | unknown[] | undefined;
-    if (customPayload) {
-      body = parsePayload(payloadText);
-      if (!body) {
-        toast.error('Payload must be valid JSON (an object or an array)');
-        return;
-      }
+    if (customPayload && !body) {
+      toast.error('Payload must be valid JSON (an object or an array)');
+      return;
     }
 
-    const ok = await update({
-      name,
-      config: {url: webhookUrl, method: webhookMethod, headers, ...(body ? {body} : bareBody ? {body: bareBody} : {})},
-    });
+    const ok = await update(name);
 
     if (ok) {
       onOpenChange(false);

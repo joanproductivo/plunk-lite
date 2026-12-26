@@ -4,16 +4,11 @@ import {useState} from 'react';
 import {toast} from 'sonner';
 
 import type {CustomData} from '../../lib/customData';
+import {getStepConfig, hasUpdateContactAction} from '../../lib/workflowProblems';
 import {KeyValueEditor} from '../KeyValueEditor';
 
 import {SegmentActionsField} from './SegmentActionsField';
-import {
-  type EditStepDialogProps,
-  getStepConfig,
-  hasUpdateContactAction,
-  StepDialogShell,
-  useStepUpdate,
-} from './shared';
+import {type EditStepDialogProps, StepDialogShell, useStepUpdate} from './shared';
 
 type SubscriptionAction = 'none' | 'subscribe' | 'unsubscribe';
 
@@ -42,25 +37,21 @@ export function UpdateContactStepDialog({step, workflowId, open, onOpenChange, o
   const [subscriptionAction, setSubscriptionAction] = useState<SubscriptionAction>(initialSubscriptionAction);
   const [segmentActions, setSegmentActions] = useState<UpdateContactSegmentChanges>(initialSegments);
 
-  const {update, isSubmitting} = useStepUpdate(workflowId, step.id);
+  const {update, isSubmitting} = useStepUpdate(workflowId, step, {
+    updates: contactUpdateData ?? {},
+    subscriptionAction,
+    segments: segmentActions,
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const hasUpdates = contactUpdateData && Object.keys(contactUpdateData).length > 0;
     if (!hasUpdateContactAction({updates: contactUpdateData, subscriptionAction, segments: segmentActions})) {
       toast.error('Add at least one field to update, a subscription action or a segment');
       return;
     }
 
-    const ok = await update({
-      name,
-      config: {
-        updates: hasUpdates ? contactUpdateData : {},
-        subscriptionAction,
-        segments: segmentActions,
-      },
-    });
+    const ok = await update(name);
 
     if (ok) {
       onOpenChange(false);

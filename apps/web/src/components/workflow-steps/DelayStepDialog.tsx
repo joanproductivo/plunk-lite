@@ -11,8 +11,10 @@ import {CalendarClock} from 'lucide-react';
 import {useState} from 'react';
 import {toast} from 'sonner';
 
+import {getStepConfig} from '../../lib/workflowProblems';
+
 import {DateWaitFields, defaultDateWait, formatHere} from './DateWaitFields';
-import {type EditStepDialogProps, getStepConfig, StepDialogShell, useStepUpdate} from './shared';
+import {type EditStepDialogProps, StepDialogShell, useStepUpdate} from './shared';
 
 type DelayUnit = 'minutes' | 'hours' | 'days';
 type DelayMode = 'duration' | 'date';
@@ -56,7 +58,7 @@ export function DelayStepDialog({
           until: savedDate.until,
           timezone: savedDate.timezone,
           ifLate: savedDate.ifLate ?? 'skip',
-          // Kept, or saving a rename would drop it and let everyone still waiting go at once
+          // Kept, or saving another change would drop it and let everyone still waiting go at once
           spreadMinutes: savedDate.spreadMinutes ?? 0,
         }
       : defaultDateWait(),
@@ -64,21 +66,21 @@ export function DelayStepDialog({
   // Plunk Lite: asking before moving the contacts waiting here, saying what happens to them
   const [confirming, setConfirming] = useState<{description: string} | null>(null);
 
-  const {update, isSubmitting} = useStepUpdate(workflowId, step.id);
+  const {update, isSubmitting} = useStepUpdate(
+    workflowId,
+    step,
+    mode === 'date'
+      ? {
+          until: dateWait.until,
+          timezone: dateWait.timezone,
+          ifLate: dateWait.ifLate,
+          ...(dateWait.spreadMinutes ? {spreadMinutes: dateWait.spreadMinutes} : {}),
+        }
+      : {amount: parseInt(delayAmount, 10), unit: delayUnit},
+  );
 
   const save = async () => {
-    const ok = await update({
-      name,
-      config:
-        mode === 'date'
-          ? {
-              until: dateWait.until,
-              timezone: dateWait.timezone,
-              ifLate: dateWait.ifLate,
-              ...(dateWait.spreadMinutes ? {spreadMinutes: dateWait.spreadMinutes} : {}),
-            }
-          : {amount: parseInt(delayAmount, 10), unit: delayUnit},
-    });
+    const ok = await update(name);
     if (ok) {
       setConfirming(null);
       onOpenChange(false);

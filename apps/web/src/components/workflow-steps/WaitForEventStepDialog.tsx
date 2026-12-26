@@ -17,7 +17,9 @@ import {useState} from 'react';
 import {toast} from 'sonner';
 import useSWR from 'swr';
 
-import {type EditStepDialogProps, getStepConfig, StepDialogShell, useStepUpdate} from './shared';
+import {getStepConfig} from '../../lib/workflowProblems';
+
+import {type EditStepDialogProps, StepDialogShell, useStepUpdate} from './shared';
 
 type TimeUnit = 'minutes' | 'hours' | 'days';
 
@@ -69,7 +71,22 @@ export function WaitForEventStepDialog({step, workflowId, open, onOpenChange, on
     revalidateOnFocus: false,
   });
 
-  const {update, isSubmitting} = useStepUpdate(workflowId, step.id);
+  const amount = parseInt(timeoutAmount, 10);
+  // A time limit this dialog can't show whole (90 seconds) stays as it was unless it is changed
+  const timeout =
+    typeof config.timeout === 'number' && timeoutAmount === initialTimeout.amount && timeoutUnit === initialUnit
+      ? config.timeout
+      : amount > 0
+        ? amount * SECONDS_PER_UNIT[timeoutUnit]
+        : 0;
+  // The scope only applies to email events an execution's own emails produce
+  const scoped = onlyThisExecution && canScopeWaitToExecution(eventName);
+
+  const {update, isSubmitting} = useStepUpdate(workflowId, step, {
+    eventName,
+    timeout,
+    ...(scoped ? {scope: 'execution'} : {}),
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,21 +96,12 @@ export function WaitForEventStepDialog({step, workflowId, open, onOpenChange, on
       return;
     }
 
-    const amount = parseInt(timeoutAmount, 10);
     if (amount > MAX_BY_UNIT[timeoutUnit]) {
       toast.error(`Timeout cannot exceed 365 days (${MAX_BY_UNIT[timeoutUnit]} ${timeoutUnit})`);
       return;
     }
 
-    const timeoutSeconds = amount > 0 ? amount * SECONDS_PER_UNIT[timeoutUnit] : 0;
-
-    // The scope only applies to email events an execution's own emails produce
-    const scoped = onlyThisExecution && canScopeWaitToExecution(eventName);
-
-    const ok = await update({
-      name,
-      config: {eventName, timeout: timeoutSeconds, ...(scoped ? {scope: 'execution'} : {})},
-    });
+    const ok = await update(name);
 
     if (ok) {
       onOpenChange(false);

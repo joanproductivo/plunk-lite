@@ -35,6 +35,7 @@ import {
   type VisibilityState,
 } from '@tanstack/react-table';
 import {DashboardLayout} from '../../components/DashboardLayout';
+import {setWorkflowEnabled} from '../../components/setWorkflowEnabled';
 import {
   BulkActionBar,
   DataTable,
@@ -228,14 +229,8 @@ export default function WorkflowsPage() {
   };
 
   const handleToggleEnabled = async (workflowId: string, currentlyEnabled: boolean) => {
-    try {
-      await network.fetch<Workflow, typeof WorkflowSchemas.update>('PATCH', `/workflows/${workflowId}`, {
-        enabled: !currentlyEnabled,
-      });
-      toast.success(`Workflow ${!currentlyEnabled ? 'enabled' : 'disabled'}`);
+    if (await setWorkflowEnabled(workflowId, !currentlyEnabled)) {
       void mutate();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Couldn’t change the workflow. Try again.');
     }
   };
 

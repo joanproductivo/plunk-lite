@@ -57,15 +57,28 @@ describe('ConditionStepDialog - dates', () => {
     vi.clearAllMocks();
   });
 
-  it('shows a value saved with a time by its day, and saves only the day', async () => {
+  it('shows a value saved with a time by its day, and leaves it as it was when nobody changes it', async () => {
     const input = await open('2026-11-04T10:30');
     expect(input.value).toBe('2026-11-04');
 
     await act(async () => input.closest('form')!.requestSubmit());
 
+    expect(network.fetch).toHaveBeenCalledWith('PATCH', '/workflows/wf/steps/step', {name: 'Signed up recently'});
+  });
+
+  it('saves the day someone picks', async () => {
+    const input = await open('2026-11-04T10:30');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, '2026-11-05');
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+
+    await act(async () => input.closest('form')!.requestSubmit());
+
     expect(network.fetch).toHaveBeenCalledWith('PATCH', '/workflows/wf/steps/step', {
       name: 'Signed up recently',
-      config: {field: 'contact.createdAt', operator: 'greaterThan', value: '2026-11-04'},
+      config: {field: 'contact.createdAt', operator: 'greaterThan', value: '2026-11-05'},
     });
   });
 });
