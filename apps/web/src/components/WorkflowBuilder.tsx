@@ -43,6 +43,7 @@ import {WorkflowEdge} from './WorkflowEdge';
 import {useSegmentName} from './segments/SegmentPicker';
 import {delayLabel} from './workflow-steps/shared';
 import {network} from '../lib/network';
+import {ink, tint} from '../lib/tone';
 import {toast} from 'sonner';
 import {Button, ConfirmDialog, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle} from '@plunk/ui';
 import {WorkflowSchemas} from '@plunk/shared';
@@ -94,25 +95,25 @@ const STEP_TYPE_ICONS = {
 };
 
 const STEP_TYPE_COLORS = {
-  TRIGGER: '#9333ea',
-  SEND_EMAIL: '#2563eb',
-  DELAY: '#ea580c',
-  WAIT_FOR_EVENT: '#ca8a04',
-  CONDITION: '#9333ea',
-  EXIT: '#dc2626',
-  WEBHOOK: '#16a34a',
-  UPDATE_CONTACT: '#4f46e5',
+  TRIGGER: ink('#9333ea'),
+  SEND_EMAIL: ink('#2563eb'),
+  DELAY: ink('#ea580c'),
+  WAIT_FOR_EVENT: ink('#ca8a04'),
+  CONDITION: ink('#9333ea'),
+  EXIT: ink('#dc2626'),
+  WEBHOOK: ink('#16a34a'),
+  UPDATE_CONTACT: ink('#4f46e5'),
 };
 
 const STEP_TYPE_BG = {
-  TRIGGER: '#f3e8ff',
-  SEND_EMAIL: '#dbeafe',
-  DELAY: '#ffedd5',
-  WAIT_FOR_EVENT: '#fef3c7',
-  CONDITION: '#f3e8ff',
-  EXIT: '#fee2e2',
-  WEBHOOK: '#dcfce7',
-  UPDATE_CONTACT: '#e0e7ff',
+  TRIGGER: tint('#9333ea', '#f3e8ff'),
+  SEND_EMAIL: tint('#2563eb', '#dbeafe'),
+  DELAY: tint('#ea580c', '#ffedd5'),
+  WAIT_FOR_EVENT: tint('#ca8a04', '#fef3c7'),
+  CONDITION: tint('#9333ea', '#f3e8ff'),
+  EXIT: tint('#dc2626', '#fee2e2'),
+  WEBHOOK: tint('#16a34a', '#dcfce7'),
+  UPDATE_CONTACT: tint('#4f46e5', '#e0e7ff'),
 };
 
 // Multi-branch condition helpers
@@ -153,15 +154,17 @@ function getBranchLabel(config: any, branchId: string): string {
   return branchId === 'yes' ? 'Yes' : 'No';
 }
 
-const BRANCH_COLORS = ['#16a34a', '#dc2626', '#2563eb', '#d97706', '#7c3aed', '#0891b2', '#be185d', '#059669'];
+const BRANCH_COLORS = ['#16a34a', '#dc2626', '#2563eb', '#d97706', '#7c3aed', '#0891b2', '#be185d', '#059669'].map(
+  ink,
+);
 
 function getBranchColor(config: any, branchId: string): string {
   if (config?.mode === 'multi') {
-    if (branchId === 'default') return '#64748b';
+    if (branchId === 'default') return ink('#64748b');
     const idx = config.branches?.findIndex((b: any) => b.id === branchId) ?? 0;
     return BRANCH_COLORS[idx % BRANCH_COLORS.length]!;
   }
-  return branchId === 'yes' ? '#16a34a' : '#dc2626';
+  return branchId === 'yes' ? ink('#16a34a') : ink('#dc2626');
 }
 
 // Dagre layout function
@@ -246,10 +249,10 @@ const TARGET_HANDLE_ID = 'in';
 const SOURCE_HANDLE_ID = 'out';
 
 const HANDLE_STYLE = {
-  background: '#94a3b8',
+  background: 'var(--flow-line)',
   width: 10,
   height: 10,
-  border: '2px solid white',
+  border: '2px solid var(--color-white)',
   boxShadow: '0 1px 3px rgba(0,0,0,0.25)',
 };
 
@@ -263,10 +266,10 @@ function AddStepNode({data}: {data: {label: string; onClick?: () => void}}) {
         position={Position.Top}
         isConnectable={false}
         style={{
-          background: '#94a3b8',
+          background: 'var(--flow-line)',
           width: 14,
           height: 14,
-          border: '2px solid white',
+          border: '2px solid var(--color-white)',
           boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
         }}
       />
@@ -599,8 +602,8 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
 
     const nodes: Node[] = steps.map(step => {
       const Icon = STEP_TYPE_ICONS[step.type as keyof typeof STEP_TYPE_ICONS] || GitBranch;
-      const color = STEP_TYPE_COLORS[step.type as keyof typeof STEP_TYPE_COLORS] || '#6b7280';
-      const bgColor = STEP_TYPE_BG[step.type as keyof typeof STEP_TYPE_BG] || '#f3f4f6';
+      const color = STEP_TYPE_COLORS[step.type as keyof typeof STEP_TYPE_COLORS] || ink('#6b7280');
+      const bgColor = STEP_TYPE_BG[step.type as keyof typeof STEP_TYPE_BG] || tint('#6b7280', '#f3f4f6');
 
       // EXIT ends the path, a condition routes per branch, everything else has a
       // single next step.
@@ -614,7 +617,7 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
                 color: getBranchColor(step.config, branchId),
                 connectable: !outgoing.some(t => getTransitionBranch(t.condition) === branchId),
               }))
-            : [{id: SOURCE_HANDLE_ID, color: '#94a3b8', connectable: outgoing.length === 0}];
+            : [{id: SOURCE_HANDLE_ID, color: 'var(--flow-line)', connectable: outgoing.length === 0}];
 
       return {
         id: step.id,
@@ -696,7 +699,7 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
               ? (condition.branch as string)
               : undefined;
 
-          const branchColor = branch ? getBranchColor(step.config, branch) : '#94a3b8';
+          const branchColor = branch ? getBranchColor(step.config, branch) : 'var(--flow-line)';
           const branchLabel = branch ? getBranchLabel(step.config, branch) : undefined;
 
           edges.push({
@@ -709,17 +712,17 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
             animated: false,
             data: {
               branchLabel: isConditional ? branchLabel : undefined,
-              branchColor: isConditional ? branchColor : '#64748b',
+              branchColor: isConditional ? branchColor : ink('#64748b'),
               onInsert: () => setPickerContext({mode: 'insert', transitionId: transition.id}),
               onDisconnect: () => setTransitionToDisconnect(transition.id),
             },
             style: {
-              stroke: '#94a3b8',
+              stroke: 'var(--flow-line)',
               strokeWidth: 2,
             },
             markerEnd: {
               type: MarkerType.ArrowClosed,
-              color: '#94a3b8',
+              color: 'var(--flow-line)',
               width: 20,
               height: 20,
             },
@@ -756,11 +759,11 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
               animated: false,
               label,
               labelStyle: {fill: color, fontWeight: 600, fontSize: 12},
-              labelBgStyle: {fill: '#fff', fillOpacity: 0.95},
+              labelBgStyle: {fill: 'var(--color-white)', fillOpacity: 0.95},
               labelBgPadding: [8, 4] as [number, number],
               labelBgBorderRadius: 4,
-              style: {stroke: '#94a3b8', strokeWidth: 2, strokeDasharray: '5,5'},
-              markerEnd: {type: MarkerType.ArrowClosed, color: '#94a3b8', width: 20, height: 20},
+              style: {stroke: 'var(--flow-line)', strokeWidth: 2, strokeDasharray: '5,5'},
+              markerEnd: {type: MarkerType.ArrowClosed, color: 'var(--flow-line)', width: 20, height: 20},
             });
           }
         });
@@ -774,8 +777,8 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
             targetHandle: TARGET_HANDLE_ID,
             type: 'smoothstep',
             animated: false,
-            style: {stroke: '#94a3b8', strokeWidth: 2, strokeDasharray: '5,5'},
-            markerEnd: {type: MarkerType.ArrowClosed, color: '#94a3b8', width: 20, height: 20},
+            style: {stroke: 'var(--flow-line)', strokeWidth: 2, strokeDasharray: '5,5'},
+            markerEnd: {type: MarkerType.ArrowClosed, color: 'var(--flow-line)', width: 20, height: 20},
           });
         }
       }
@@ -1164,7 +1167,7 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
           deleteKeyCode={null}
           proOptions={{hideAttribution: true}}
         >
-          <Background color="#e5e7eb" gap={16} size={1} />
+          <Background color="var(--dot-grid)" gap={16} size={1} />
           <Controls
             showInteractive={false}
             className="bg-white border border-neutral-200 rounded-lg shadow-md"
@@ -1172,10 +1175,10 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
           <MiniMap
             nodeColor={node => {
               const step = steps.find(s => s.id === node.id);
-              return step ? STEP_TYPE_COLORS[step.type as keyof typeof STEP_TYPE_COLORS] : '#6b7280';
+              return step ? STEP_TYPE_COLORS[step.type as keyof typeof STEP_TYPE_COLORS] : ink('#6b7280');
             }}
             className="bg-white border border-neutral-200 rounded-lg shadow-md"
-            maskColor="rgba(0, 0, 0, 0.05)"
+            maskColor="var(--flow-minimap-mask)"
           />
           <Panel
             position="top-left"
@@ -1246,7 +1249,7 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
                     <div
                       className="w-12 h-12 rounded-lg flex items-center justify-center transition-transform group-hover:scale-110"
                       style={{
-                        backgroundColor: `${option.color}15`,
+                        backgroundColor: `color-mix(in srgb, ${option.color} 8.2%, transparent)`,
                       }}
                     >
                       <Icon className="h-6 w-6" style={{color: option.color}} />
@@ -1269,7 +1272,7 @@ export function WorkflowBuilder({workflowId, steps, parked = [], stepWaits = [],
                   <div className="space-y-1.5 max-h-40 overflow-y-auto">
                     {candidates.map(candidate => {
                       const Icon = STEP_TYPE_ICONS[candidate.type as keyof typeof STEP_TYPE_ICONS] ?? GitBranch;
-                      const color = STEP_TYPE_COLORS[candidate.type as keyof typeof STEP_TYPE_COLORS] ?? '#6b7280';
+                      const color = STEP_TYPE_COLORS[candidate.type as keyof typeof STEP_TYPE_COLORS] ?? ink('#6b7280');
                       return (
                         <button
                           key={candidate.id}
