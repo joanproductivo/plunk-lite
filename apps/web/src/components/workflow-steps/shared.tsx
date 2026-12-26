@@ -6,7 +6,7 @@ import {toast} from 'sonner';
 
 import {jsonEqual} from '../../lib/json';
 import {network} from '../../lib/network';
-import {getStepConfig, stepProblems} from '../../lib/workflowProblems';
+import {stepProblems} from '../../lib/workflowProblems';
 
 export const STEP_TYPE_LABELS: Record<WorkflowStep['type'], string> = {
   TRIGGER:        'Trigger',
@@ -84,8 +84,8 @@ export function delayLabel(config: unknown): string | null {
  * Saves a step's dialog. `config` is the settings its fields hold now, on every render: the first one
  * is what the dialog opened with. While contacts are in the workflow the API refuses new settings
  * but allows a rename, so they are sent only when they differ from that first one (not from what is
- * stored, which a step made through the API may write in another way), or when the step had none or
- * incomplete ones, so that a new step accepted as proposed is saved.
+ * stored, which a step made through the API may write in another way), or when the step cannot run
+ * with what it has, so that a new step accepted as proposed is saved.
  */
 export function useStepUpdate(
   workflowId: string,
@@ -97,10 +97,7 @@ export function useStepUpdate(
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const update = async (name: string): Promise<boolean> => {
-    const sendsConfig =
-      !jsonEqual(config, initialConfig) ||
-      Object.keys(getStepConfig(step)).length === 0 ||
-      stepProblems(step).length > 0;
+    const sendsConfig = !jsonEqual(config, initialConfig) || stepProblems(step).length > 0;
 
     setIsSubmitting(true);
     try {

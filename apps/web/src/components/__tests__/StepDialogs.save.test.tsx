@@ -117,6 +117,8 @@ describe('renaming a step', () => {
     ['WEBHOOK', {url: 'https://example.com/hook'}, {}],
     ['UPDATE_CONTACT', {updates: {plan: 'pro'}}, {}],
     ['EXIT', {reason: 'other'}, {}],
+    // The MCP leaves the reason out when it is not given one
+    ['EXIT', {}, {}],
   ])('sends only the name of a %s with %j', async (type, config, extra) => {
     await open(type, config, extra);
     await rename();
@@ -124,13 +126,10 @@ describe('renaming a step', () => {
     expect(await save()).toEqual({name: 'Renamed'});
   });
 
-  it.each([
-    ['DELAY', {amount: 24, unit: 'hours'}],
-    ['EXIT', {reason: 'completed'}],
-  ])('saves what a new %s proposes, though nobody touched it', async (type, config) => {
-    await open(type, {});
+  it('saves what a new DELAY proposes, though nobody touched it', async () => {
+    await open('DELAY', {});
 
-    expect(await save()).toEqual({name: 'Step', config});
+    expect(await save()).toEqual({name: 'Step', config: {amount: 24, unit: 'hours'}});
   });
 
   it('keeps a time limit of 90 seconds when something else changes', async () => {
