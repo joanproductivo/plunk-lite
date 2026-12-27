@@ -24,7 +24,7 @@ import {NextSeo} from 'next-seo';
 import Image from 'next/image';
 import Link from 'next/link';
 import {useRouter} from 'next/router';
-import React, {useState} from 'react';
+import React, {useState, useSyncExternalStore} from 'react';
 import {useForm} from 'react-hook-form';
 import type {z} from 'zod';
 
@@ -48,11 +48,18 @@ export default function Login() {
     },
   });
 
-  const [lastUsed] = useState<'email' | 'google' | 'github' | null>(() => {
+  // The exported HTML can't know what this browser stored, and the first render has to match that HTML.
+  const hydrated = useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
+  );
+  const [storedMethod] = useState<'email' | 'google' | 'github' | null>(() => {
     if (typeof window === 'undefined') return null;
     const stored = localStorage.getItem('plunk_last_auth_method');
     return stored === 'email' || stored === 'google' || stored === 'github' ? stored : null;
   });
+  const lastUsed = hydrated ? storedMethod : null;
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showReset, setShowReset] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
