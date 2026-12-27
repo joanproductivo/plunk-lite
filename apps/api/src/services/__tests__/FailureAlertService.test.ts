@@ -265,7 +265,8 @@ describe('FailureAlertService', () => {
       expect(subjects.filter(subject => subject.endsWith('Requiere atención: Proyecto desactivado'))).toHaveLength(2);
       expect(subjects.filter(subject => subject.includes('Reputación de envío: crítico'))).toHaveLength(2);
       expect(subjects).toHaveLength(6);
-      const params = alerts()[0]!;
+      // Each alert runs on its own after its failure is recorded, so any of the three can go out first
+      const params = alerts().find(({content}) => content.subject.endsWith('Proyecto desactivado'))!;
       expect(params.content.html).toContain('El proyecto no envía nada hasta que se reactive');
       expect(params.content.html).toContain('/settings?tab=security');
     });
