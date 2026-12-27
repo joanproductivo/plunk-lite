@@ -10,7 +10,7 @@ import {parseIntParam} from '../utils/intParam.js';
 
 /** The first validation problem of a members payload, with where it is (e.g. "emails.3: …") */
 function membersPayloadError(error: ZodError): string {
-  const issue = error.errors[0];
+  const issue = error.issues[0];
   if (!issue) return 'Invalid members payload';
   return issue.path.length > 0 ? `${issue.path.join('.')}: ${issue.message}` : issue.message;
 }

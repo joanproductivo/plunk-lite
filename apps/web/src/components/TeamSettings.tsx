@@ -59,7 +59,8 @@ interface TeamSettingsProps {
   currentUserId: string;
 }
 
-type AddMemberForm = z.infer<typeof MembershipSchemas.addMember>;
+type AddMemberInput = z.input<typeof MembershipSchemas.addMember>;
+type AddMemberForm = z.output<typeof MembershipSchemas.addMember>;
 
 export function TeamSettings({projectId, currentUserRole, currentUserId}: TeamSettingsProps) {
   const [showAddDialog, setShowAddDialog] = useState(false);
@@ -76,7 +77,7 @@ export function TeamSettings({projectId, currentUserRole, currentUserId}: TeamSe
   const members = data?.data || [];
   const canManageMembers = currentUserRole === 'OWNER' || currentUserRole === 'ADMIN';
 
-  const form = useForm<AddMemberForm>({
+  const form = useForm<AddMemberInput, unknown, AddMemberForm>({
     resolver: zodResolver(MembershipSchemas.addMember),
     defaultValues: {
       email: '',

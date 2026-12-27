@@ -309,8 +309,8 @@ describe('WorkflowExecutionService - waiting until a date', () => {
     const failed = await run(executionId);
     expect(failed).toMatchObject({status: WorkflowExecutionStatus.FAILED, currentStepId: wait});
     expect(failed.exitReason).toMatch(/Skipping past/);
-    expect((await rowOf(executionId, wait)).error).toBe(
-      'Invalid step configuration: field: Required; operator: Required',
+    expect((await rowOf(executionId, wait)).error).toMatch(
+      /^Invalid step configuration: field: Invalid input: expected string, received undefined; operator: Invalid option: /,
     );
     expect(notify).toHaveBeenCalledTimes(1);
     expect(await emails(executionId)).toBe(0);

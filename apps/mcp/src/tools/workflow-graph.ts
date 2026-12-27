@@ -210,7 +210,7 @@ const STEP_CONFIG_SCHEMAS: Record<BuildableStepType, z.ZodType> = {
       .superRefine((data, ctx) => {
         const problem = dateWaitParamsProblem(data.until, data.timezone);
         if (problem) {
-          ctx.addIssue({code: z.ZodIssueCode.custom, message: problem});
+          ctx.addIssue({code: 'custom', message: problem});
         }
       }),
   ]),

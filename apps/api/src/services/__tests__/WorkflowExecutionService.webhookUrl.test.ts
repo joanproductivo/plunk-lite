@@ -144,7 +144,7 @@ describe('WorkflowExecutionService - the URL a webhook step requests', () => {
 
       expectFailed(
         await run(url + 'a'.repeat(2_049 - url.length)),
-        'Invalid step configuration: url: String must contain at most 2048 character(s)',
+        'Invalid step configuration: url: A webhook URL can have at most 2,048 characters',
       );
       expect(fetchMock).not.toHaveBeenCalled();
     });

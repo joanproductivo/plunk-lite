@@ -132,8 +132,8 @@ describe('useJsonBodyParsers', () => {
     expect(response.status).toBe(200);
   });
 
-  // Plunk Lite: zod 3 checks every item of a list, with an issue for each one that fails and its
-  // whole path (GHSA-mrhx-c7xc-m3w5), so a body of many values, or of deep ones, could fill the heap
+  // Plunk Lite: zod checks every value of a map, with an issue for each one that fails and its
+  // whole path, so a body of many values, or of deep ones, could fill the heap
   describe('values and levels in a body, counted before it is parsed', () => {
     const zeros = (count: number) => Array(count).fill(0);
     const nested = (levels: number) => `${'['.repeat(levels)}${']'.repeat(levels)}`;

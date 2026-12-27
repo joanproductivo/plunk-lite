@@ -8,7 +8,6 @@ import {raw} from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import signale from 'signale';
-import {ZodError} from 'zod';
 
 import {
   GITHUB_OAUTH_ENABLED,
@@ -55,7 +54,14 @@ import {Webhooks} from './controllers/Webhooks.js';
 import {Workflows} from './controllers/Workflows.js';
 import {Config} from './controllers/Config.js';
 import {prisma} from './database/prisma.js';
-import {ErrorCode, type FieldError, fieldErrorsOf, HttpException, ValidationError} from './exceptions/index.js';
+import {
+  ErrorCode,
+  type FieldError,
+  fieldErrorsOf,
+  HttpException,
+  isZodError,
+  ValidationError,
+} from './exceptions/index.js';
 import {
   apiRequestCleanupQueue,
   campaignStatsSweepQueue,
@@ -278,17 +284,17 @@ server.app.use((error: Error, req: Request, res: Response, _next: NextFunction) 
   }
 
   // Handle Zod validation errors
-  if (error instanceof ZodError) {
-    const fieldErrors = fieldErrorsOf(error);
+  if (isZodError(error)) {
+    const fieldErrors = fieldErrorsOf(error.issues);
 
     const statusCode = 422;
 
     // Create helpful suggestions based on common validation errors
     let suggestion = 'Please check the API documentation for the correct request format.';
-    if (error.errors.some(e => e.code === 'invalid_type')) {
+    if (error.issues.some(e => e.code === 'invalid_type')) {
       suggestion =
         'One or more fields have incorrect types. Check that strings are quoted, numbers are unquoted, and booleans are true/false.';
-    } else if (error.errors.some(e => e.message.includes('required'))) {
+    } else if (error.issues.some(e => e.message.includes('required'))) {
       suggestion = 'Required fields are missing. Ensure all required fields are included in your request.';
     }
 
@@ -297,7 +303,7 @@ server.app.use((error: Error, req: Request, res: Response, _next: NextFunction) 
       'Validation failed',
       {
         endpoint: `${req.method} ${req.path}`,
-        fieldCount: error.errors.length,
+        fieldCount: error.issues.length,
         fields: fieldErrors.map(e => e.field),
       },
       res,
@@ -312,7 +318,7 @@ server.app.use((error: Error, req: Request, res: Response, _next: NextFunction) 
         requestId,
         errors: fieldErrors,
         // Plunk Lite: how many there were, when the list is cut short
-        details: error.errors.length > fieldErrors.length ? {errorCount: error.errors.length} : undefined,
+        details: error.issues.length > fieldErrors.length ? {errorCount: error.issues.length} : undefined,
         suggestion,
       },
       timestamp: new Date().toISOString(),

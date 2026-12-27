@@ -548,7 +548,7 @@ export class Contacts {
 
     const parsed = ContactSchemas.bulkAction.safeParse(req.body);
     if (!parsed.success) {
-      throw new HttpException(400, parsed.error.errors[0]?.message ?? 'Invalid export selector');
+      throw new HttpException(400, parsed.error.issues[0]?.message ?? 'Invalid export selector');
     }
 
     const selector: BulkContactActionSelector = parsed.data;
@@ -786,7 +786,7 @@ async function queueBulkAction(req: Request, res: Response, operation: BulkConta
   const parsed = ContactSchemas.bulkAction.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({
-      error: parsed.error.errors[0]?.message ?? 'Invalid bulk action payload',
+      error: parsed.error.issues[0]?.message ?? 'Invalid bulk action payload',
     });
   }
 
@@ -798,7 +798,7 @@ async function queueBulkSegmentAction(req: Request, res: Response, operation: Bu
 
   const parsed = ContactSchemas.bulkSegmentAction.safeParse(req.body);
   if (!parsed.success) {
-    const issue = parsed.error.errors[0];
+    const issue = parsed.error.issues[0];
     throw new HttpException(
       400,
       issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'Invalid bulk action payload',

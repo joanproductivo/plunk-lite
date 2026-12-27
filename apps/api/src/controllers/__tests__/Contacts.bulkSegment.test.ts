@@ -69,7 +69,10 @@ describe('Contacts Controller - bulk segment actions', () => {
   it('requires a target segment, naming the missing field', async () => {
     const {error} = await call('bulkAddToSegment', selector);
 
-    expect(error).toMatchObject({code: 400, message: 'targetSegmentId: Required'});
+    expect(error).toMatchObject({
+      code: 400,
+      message: 'targetSegmentId: Invalid input: expected string, received undefined',
+    });
   });
 
   it('drops repeated contact ids', async () => {
